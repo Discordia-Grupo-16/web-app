@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    ROLE_REORDER_TEXTS,
     ADMINISTRATOR,
     BAN_MEMBERS,
     CREATE_INVITE,
@@ -35,7 +36,7 @@ vi.mock('@/shared/api', () => ({
         getServers: vi.fn(),
     },
     serversService: { getServer: vi.fn(), updateServer: vi.fn() },
-    rolesService: { listRoles: vi.fn(), deleteRole: vi.fn() },
+    rolesService: { listRoles: vi.fn(), deleteRole: vi.fn(), listRolesVersioned: vi.fn(), reorderRoles: vi.fn() },
     membersService: {
         listMembers: vi.fn(),
         banMember: vi.fn(),
@@ -399,3 +400,55 @@ describe('ServerPanel: eliminar un rol', () => {
         expect(await screen.findByText('Inicio')).toBeInTheDocument();
     });
 });
+
+describe('ServerPanel: reordenar roles', () => {
+    const asRole = (id: string, position: number): Role => ({
+        id,
+        server_id: 'srv',
+        name: id,
+        is_default: id === 'everyone',
+        permissions: 0,
+        permission_names: [],
+        position,
+        created_at: '2026-10-01T00:00:00Z',
+    });
+    const before = [asRole('everyone', 0), asRole('Escritor', 1), asRole('Moderador', 2)];
+    const after = [asRole('everyone', 0), asRole('Moderador', 1), asRole('Escritor', 2)];
+
+    // jsdom lays nothing out: each row of the window gets a 40px slot for the keyboard sensor.
+    const originalRect = Element.prototype.getBoundingClientRect;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        Element.prototype.getBoundingClientRect = function (this: Element) {
+            const row = this.closest('[data-role-id]');
+            if (!row?.parentElement) return originalRect.call(this);
+            const index = Array.from(row.parentElement.children).indexOf(row);
+            return { x: 0, y: index * 40, top: index * 40, left: 0, bottom: index * 40 + 40, right: 300, width: 300, height: 40, toJSON: () => ({}) } as DOMRect;
+        };
+    });
+    afterEach(() => {
+        Element.prototype.getBoundingClientRect = originalRect;
+    });
+
+    it('after saving, the role list is in the new order and the members are read again', async () => {
+        vi.mocked(rolesService.listRolesVersioned).mockResolvedValue({ roles: before, etag: '"v1"' });
+        vi.mocked(rolesService.reorderRoles).mockResolvedValue({ roles: after, etag: '"v2"' });
+        await renderPanel(VIEW_CHANNEL | MANAGE_ROLES, ME, [OWNER_AS_MEMBER], before);
+        const user = userEvent.setup();
+        const readsOfMembers = vi.mocked(membersService.listMembers).mock.calls.length;
+
+        await user.click(await screen.findByRole('button', { name: ROLE_REORDER_TEXTS.action }));
+        (await screen.findByRole('button', { name: 'Mover Escritor' })).focus();
+        await user.keyboard(' ');
+        await user.keyboard('{ArrowUp}');
+        await user.keyboard(' ');
+        await user.click(screen.getByRole('button', { name: ROLE_REORDER_TEXTS.save }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: ROLE_REORDER_TEXTS.title })).not.toBeInTheDocument());
+        expect(rolesService.reorderRoles).toHaveBeenCalledWith('srv', ['everyone', 'Moderador', 'Escritor'], '"v1"');
+        const names = screen.getAllByText(/^(Moderador|Escritor)$/).map(e => e.textContent);
+        expect(names.slice(0, 2)).toEqual(['Escritor', 'Moderador']);
+        await waitFor(() => expect(vi.mocked(membersService.listMembers).mock.calls.length).toBeGreaterThan(readsOfMembers));
+    });
+});
+

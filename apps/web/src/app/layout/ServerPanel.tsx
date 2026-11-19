@@ -261,6 +261,12 @@ export const ServerPanel = () => {
                             onRoleDeleted={handleRoleDeleted}
                             onRolesReloaded={replaceRoles}
                             onServerGone={() => navigate('/')}
+                            onRolesReordered={reordered => {
+                                replaceRoles(reordered);
+                                // The roles of every member come ordered by position, and with
+                                // them who is above whom.
+                                reloadMembers();
+                            }}
                         />
                         <div ref={membersRef}>
                             <OutgoingTransferNotice
