@@ -91,6 +91,19 @@ const MILTON: ServerMember = {
     roles: [],
 };
 
+// Whoever bans has to be above whom they ban: here, with a role above Milton.
+const MODERATOR_ROLE: Role = {
+    id: 'mod',
+    server_id: 'srv',
+    name: 'Moderador',
+    is_default: false,
+    permissions: 0,
+    permission_names: [],
+    position: 3,
+    created_at: '2026-10-01T00:00:00Z',
+};
+const ME_AS_MODERATOR: ServerMember = { user_id: ME, joined_at: '2026-10-01T00:00:00Z', roles: [MODERATOR_ROLE] };
+
 // The owner is a member too: the member list always has their row.
 const OWNER_AS_MEMBER: ServerMember = { user_id: ME, joined_at: '2026-10-01T00:00:00Z', roles: [] };
 
@@ -201,7 +214,7 @@ describe('ServerPanel: qué se ve según el permiso', () => {
     });
 
     it('con BAN_MEMBERS aparece la acción de banear', async () => {
-        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [MILTON]);
+        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [ME_AS_MODERATOR, MILTON]);
 
         expect(banMember()).toBeInTheDocument();
     });
@@ -224,7 +237,7 @@ describe('ServerPanel: qué se ve según el permiso', () => {
 
     it('al banear desde Miembros, el baneado aparece en Baneados sin esperar al poll', async () => {
         vi.mocked(membersService.banMember).mockResolvedValue(undefined);
-        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [MILTON]);
+        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [ME_AS_MODERATOR, MILTON]);
         await screen.findByText(PERMISSION_COPY.bansTitle(0));
         vi.mocked(membersService.listBans).mockResolvedValue([BAN_OF_MILTON]);
         const user = userEvent.setup();

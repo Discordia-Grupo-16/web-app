@@ -2,7 +2,14 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PublicProfilesProvider, type PublicProfileSource } from '@discordia/core';
+import {
+    BAN_MEMBERS,
+    KICK_MEMBERS,
+    MANAGE_ROLES,
+    PublicProfilesProvider,
+    type HierarchyActor,
+    type PublicProfileSource,
+} from '@discordia/core';
 import type { PublicProfiles, Role, ServerMember } from '@discordia/api';
 import { membersService, rolesService } from '@/shared/api';
 import { ProfileViewerContext } from '@/shared/profile/ProfileViewerContext';
@@ -30,6 +37,10 @@ const role = (id: string, name: string, position: number): Role => ({
 
 const MODERADOR = role('r1', 'Moderador', 1);
 const ADMIN = role('r2', 'Admin', 5);
+const TOP = role('r9', 'Fundador', 9);
+
+// Who looks at the list: by default above every role of the tests, with the three permissions.
+const BOSS: HierarchyActor = { isOwner: false, permissions: MANAGE_ROLES | KICK_MEMBERS | BAN_MEMBERS, roles: [TOP] };
 
 const member = (userId: string, roles: Role[] = []): ServerMember => ({
     user_id: userId,
@@ -49,6 +60,7 @@ interface Options {
     canKick?: boolean;
     canBan?: boolean;
     renderMemberActions?: (member: ServerMember) => ReactNode;
+    actor?: HierarchyActor;
 }
 
 const renderSection = ({
@@ -58,6 +70,7 @@ const renderSection = ({
     canKick = false,
     canBan = false,
     renderMemberActions,
+    actor = BOSS,
 }: Options = {}) => {
     const onRolesChange = vi.fn();
     const onMemberKicked = vi.fn();
@@ -84,6 +97,7 @@ const renderSection = ({
                     onMemberBanned={onMemberBanned}
                     renderMemberActions={renderMemberActions}
                     onStale={onStale}
+                    actor={actor}
                 />
             </ProfileViewerContext.Provider>
         </PublicProfilesProvider>,
@@ -410,4 +424,73 @@ describe('MembersSection with a deleted role', () => {
         await screen.findByRole('alert');
         expect(onStale).not.toHaveBeenCalled();
     });
+
+    describe('according to the hierarchy', () => {
+        it('offers to kick someone below, and not the other way around', async () => {
+            renderSection({
+                members: [member('milton', [MODERADOR])],
+                canKick: true,
+                actor: { ...BOSS, roles: [ADMIN] },
+            });
+            expect(await screen.findByTitle('Expulsar a Milton')).toBeInTheDocument();
+        });
+
+        it('offers nothing on someone above', async () => {
+            renderSection({
+                members: [member('milton', [ADMIN])],
+                canKick: true,
+                canBan: true,
+                actor: { ...BOSS, roles: [MODERADOR] },
+            });
+            await screen.findByText('Milton');
+
+            expect(screen.queryByTitle('Expulsar a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Banear a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Editar roles de Milton')).not.toBeInTheDocument();
+        });
+
+        it('offers nothing at the same height', async () => {
+            renderSection({
+                members: [member('milton', [MODERADOR])],
+                canKick: true,
+                canBan: true,
+                actor: { ...BOSS, roles: [MODERADOR] },
+            });
+            await screen.findByText('Milton');
+
+            expect(screen.queryByTitle('Expulsar a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Banear a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Editar roles de Milton')).not.toBeInTheDocument();
+        });
+
+        it('lets the owner act on everyone else', async () => {
+            renderSection({
+                members: [member('milton', [ADMIN])],
+                canKick: true,
+                canBan: true,
+                actor: { ...BOSS, isOwner: true, roles: [] },
+            });
+
+            expect(await screen.findByTitle('Expulsar a Milton')).toBeInTheDocument();
+            expect(screen.getByTitle('Banear a Milton')).toBeInTheDocument();
+            expect(screen.getByTitle('Editar roles de Milton')).toBeInTheDocument();
+        });
+
+        it('shows disabled the roles the editor cannot give, and does not call the API', async () => {
+            const { user } = renderSection({
+                members: [member('milton', [MODERADOR])],
+                actor: { ...BOSS, roles: [ADMIN] },
+            });
+            await screen.findByText('Milton');
+
+            await user.click(screen.getByTitle('Editar roles de Milton'));
+            const admin = screen.getByRole('checkbox', { name: 'Admin' });
+            await user.click(admin);
+
+            expect(admin).toBeDisabled();
+            expect(screen.getByRole('checkbox', { name: 'Moderador' })).toBeEnabled();
+            expect(rolesService.assignRole).not.toHaveBeenCalled();
+        });
+    });
 });
+

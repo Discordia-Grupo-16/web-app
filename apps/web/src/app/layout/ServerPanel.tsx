@@ -286,6 +286,7 @@ export const ServerPanel = () => {
                                 }}
                                 renderMemberActions={renderMemberActions}
                                 onStale={handleStale}
+                                actor={roleDeletionActor}
                             />
                         </div>
                         {/* Not part of the panel's `loading`: the bans only start loading once the

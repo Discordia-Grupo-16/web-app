@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Ban, Crown, Pencil, UserMinus } from 'lucide-react';
-import { PERMISSION_COPY, authorView, useAuth, usePublicProfiles } from '@discordia/core';
+import { PERMISSION_COPY, authorView, outranks, useAuth, usePublicProfiles, type HierarchyActor } from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
 import { useProfileViewer } from '@/shared/profile/ProfileViewerContext';
 import { BanMemberDialog } from './BanMemberDialog';
@@ -22,6 +22,8 @@ interface MembersSectionProps {
     renderMemberActions?: (member: ServerMember) => ReactNode;
     /** A 404 when giving or taking a role: the lists are out of date (SCRUM-64). */
     onStale?: () => void;
+    /** Who looks at the list. Without it, no action that depends on the hierarchy is offered. */
+    actor: HierarchyActor;
 }
 
 export const MembersSection = ({
@@ -37,6 +39,7 @@ export const MembersSection = ({
     onMemberBanned,
     renderMemberActions,
     onStale,
+    actor,
 }: MembersSectionProps) => {
     const { user } = useAuth();
     const { openProfile } = useProfileViewer();
@@ -68,6 +71,9 @@ export const MembersSection = ({
                 // The highest role is the one that names the member in the list: it is the
                 // one the backend's hierarchy uses, and the list comes ordered by position.
                 const topRole = memberRoles.at(-1);
+                // Editing their roles, expelling and banning need to be strictly above them in the
+                // hierarchy, like the backend asks. That leaves out the owner and oneself too.
+                const above = outranks(actor, { isOwner, isSelf: user_id === user?.id, roles: memberRoles });
 
                 return (
                     <div
@@ -96,9 +102,7 @@ export const MembersSection = ({
                             )}
                         </button>
 
-                        {/* The owner is never a target: the backend refuses it, because nobody
-                            is above them in the hierarchy. */}
-                        {canManage && !isOwner && (
+                        {canManage && above && (
                             <button
                                 onClick={() => setEditing(user_id)}
                                 className="opacity-0 group-hover/member:opacity-100 transition-opacity p-1 rounded shrink-0"
@@ -111,9 +115,7 @@ export const MembersSection = ({
                             </button>
                         )}
 
-                        {/* Neither the owner nor oneself is a valid target: the backend
-                            refuses both, because nobody is above them in the hierarchy. */}
-                        {canKick && !isOwner && user_id !== user?.id && (
+                        {canKick && above && (
                             <button
                                 onClick={() => setKicking(user_id)}
                                 className="opacity-0 group-hover/member:opacity-100 transition-opacity p-1 rounded shrink-0"
@@ -126,7 +128,7 @@ export const MembersSection = ({
                             </button>
                         )}
 
-                        {canBan && !isOwner && user_id !== user?.id && (
+                        {canBan && above && (
                             <button
                                 onClick={() => setBanning(user_id)}
                                 className="opacity-0 group-hover/member:opacity-100 transition-opacity p-1 rounded shrink-0"
@@ -150,6 +152,7 @@ export const MembersSection = ({
                     member={member}
                     memberName={nameOf(member.user_id)}
                     roles={roles}
+                    actor={actor}
                     onClose={() => setEditing(null)}
                     onRolesChange={onRolesChange}
                     onStale={onStale}
