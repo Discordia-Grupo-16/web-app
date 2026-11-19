@@ -37,6 +37,8 @@ export * from './roles/deletion';
 export * from './roles/hierarchy';
 export * from './roles/reorder';
 export * from './roles/reorderErrors';
+export * from './roles/reorderTexts';
+export * from './roles/useRoleReorder';
 export * from './roles/errors';
 export * from './roles/texts';
 export * from './roles/useRoleDeletion';
