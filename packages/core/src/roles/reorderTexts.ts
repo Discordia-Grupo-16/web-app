@@ -26,6 +26,16 @@ export const ROLE_REORDER_TEXTS = {
     service: ROLE_DELETION_TEXTS.service,
 } as const;
 
-export const roleReorderErrorText = (_error: RoleReorderError): string => {
-    throw new Error('not implemented');
+export const roleReorderErrorText = (error: RoleReorderError): string => {
+    switch (error.kind) {
+        case 'rejected':
+        case 'conflict':
+            return error.message;
+        case 'server-gone':
+            return ROLE_REORDER_TEXTS.serverGone;
+        case 'network':
+            return ROLE_REORDER_TEXTS.network;
+        case 'service':
+            return ROLE_REORDER_TEXTS.service;
+    }
 };
