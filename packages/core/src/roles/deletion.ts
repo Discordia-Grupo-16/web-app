@@ -1,5 +1,6 @@
 import type { Role, ServerMember } from '@discordia/api';
-import { ADMINISTRATOR, MANAGE_ROLES, hasPermission } from '../permissions/permissions';
+import { ADMINISTRATOR, hasPermission } from '../permissions/permissions';
+import { canManageRole } from './hierarchy';
 import type { RoleDeletionActor, RoleDeletionBlocker } from './types';
 
 /**
@@ -10,13 +11,8 @@ import type { RoleDeletionActor, RoleDeletionBlocker } from './types';
  * nothing is offered, like the other permission-gated actions. The default role and the only source
  * of ADMINISTRATOR are offered too: tapping them explains why they cannot be deleted.
  */
-export const canOfferRoleDeletion = (role: Role, actor: RoleDeletionActor): boolean => {
-    if (!hasPermission(actor.permissions, MANAGE_ROLES)) return false;
-    if (actor.isOwner) return true;
-    if (actor.roles.length === 0) return false;
-    const highest = Math.max(...actor.roles.map(r => r.position));
-    return role.position < highest;
-};
+export const canOfferRoleDeletion = (role: Role, actor: RoleDeletionActor): boolean =>
+    canManageRole(role, actor);
 
 /**
  * Why deleting the role is refused before asking for confirmation, or null when it is not.
