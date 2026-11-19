@@ -1,13 +1,27 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MANAGE_ROLES, PublicProfilesProvider, type PublicProfileSource, type RoleDeletionActor } from '@discordia/core';
+import {
+    MANAGE_ROLES,
+    PublicProfilesProvider,
+    ROLE_REORDER_TEXTS,
+    roleColor,
+    type PublicProfileSource,
+    type RoleDeletionActor,
+} from '@discordia/core';
 import type { PublicProfiles, Role, ServerMember } from '@discordia/api';
 import { rolesService } from '@/shared/api';
 import { RolesSection } from './RolesSection';
 
 vi.mock('@/shared/api', () => ({
-    rolesService: { createRole: vi.fn(), updateRolePermissions: vi.fn(), deleteRole: vi.fn(), listRoles: vi.fn() },
+    rolesService: {
+        createRole: vi.fn(),
+        updateRolePermissions: vi.fn(),
+        deleteRole: vi.fn(),
+        listRoles: vi.fn(),
+        listRolesVersioned: vi.fn(),
+        reorderRoles: vi.fn(),
+    },
 }));
 vi.mock('@discordia/core', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@discordia/core')>()),
@@ -49,7 +63,8 @@ const renderSection = ({
     members = [],
     canManage = true,
     onRoleCreated = vi.fn(),
-    actor,
+    // By default whoever looks is the owner: every role action is offered.
+    actor = { isOwner: true, permissions: MANAGE_ROLES, roles: [] },
 }: Options = {}) => {
     const source: PublicProfileSource = {
         getPublicProfiles: async () => profiles,
@@ -84,7 +99,7 @@ describe('RolesSection', () => {
     });
 
     it('lists the roles and hides the create button for members who cannot manage', () => {
-        renderSection({ roles: [EVERYONE], canManage: false });
+        renderSection({ roles: [EVERYONE], canManage: false, actor: { isOwner: false, permissions: 0, roles: [] } });
 
         expect(screen.getByText('everyone')).toBeInTheDocument();
         expect(screen.queryByTitle('Crear rol')).not.toBeInTheDocument();
@@ -232,3 +247,69 @@ describe('RolesSection deleting a role', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('Ese rol ya no existe');
     });
 });
+
+describe('RolesSection ordering the roles', () => {
+    const top = { ...role('w', 'Fundador'), position: 4 };
+    const mine = { ...role('z', 'Admin'), position: 3, permissions: MANAGE_ROLES };
+    const y = { ...role('y', 'Moderador'), position: 2 };
+    const x = { ...role('x', 'Escritor'), position: 1 };
+    const everyone = { ...role('everyone', 'everyone'), is_default: true };
+    const listed = [everyone, x, y, mine, top];
+    const manager: RoleDeletionActor = { isOwner: false, permissions: MANAGE_ROLES, roles: [everyone, mine] };
+    const reorderButton = () => screen.queryByRole('button', { name: ROLE_REORDER_TEXTS.action });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('shows the highest role first, each with the shield of its color and no lock', () => {
+        renderSection({ roles: listed, actor: manager });
+
+        const names = screen.getAllByText(/^(Fundador|Admin|Moderador|Escritor|everyone)$/).map(e => e.textContent);
+        expect(names).toEqual(['Fundador', 'Admin', 'Moderador', 'Escritor', 'everyone']);
+        for (const r of listed) {
+            const shield = screen.getByText(r.name).parentElement?.querySelector('svg[data-icon="shield"]');
+            expect(shield).toHaveAttribute('fill', roleColor(r));
+        }
+        expect(document.querySelector('svg[data-icon="lock"]')).toBeNull();
+    });
+
+    it('shows "Reordenar" without hovering', () => {
+        renderSection({ roles: listed, actor: manager });
+
+        expect(reorderButton()).toBeInTheDocument();
+        expect(reorderButton()?.className).not.toContain('opacity-0');
+    });
+
+    it('does not offer it without MANAGE_ROLES', () => {
+        renderSection({ roles: listed, actor: { ...manager, permissions: 0 } });
+
+        expect(reorderButton()).not.toBeInTheDocument();
+    });
+
+    it('does not offer it with a single role that can be moved', () => {
+        renderSection({ roles: listed, actor: { ...manager, roles: [everyone, x] } });
+
+        expect(reorderButton()).not.toBeInTheDocument();
+    });
+
+    it('does not offer to edit the permissions of the highest role of whoever looks, nor above it', () => {
+        renderSection({ roles: listed, actor: manager });
+
+        expect(screen.queryByTitle('Editar permisos de Admin')).not.toBeInTheDocument();
+        expect(screen.queryByTitle('Editar permisos de Fundador')).not.toBeInTheDocument();
+        expect(screen.getByTitle('Editar permisos de Moderador')).toBeInTheDocument();
+    });
+
+    it('opens the window on "Reordenar"', async () => {
+        vi.mocked(rolesService.listRolesVersioned).mockResolvedValue({ roles: listed, etag: '"v1"' });
+        const { user } = renderSection({ roles: listed, actor: manager });
+
+        await user.click(reorderButton()!);
+
+        expect(screen.getByRole('dialog', { name: ROLE_REORDER_TEXTS.title })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Mover Moderador' })).toBeInTheDocument();
+        expect(rolesService.listRolesVersioned).toHaveBeenCalledWith('srv');
+    });
+});
+

@@ -1,5 +1,6 @@
-import { Pencil, Plus, Shield, Trash2, Users } from 'lucide-react';
-import { PERMISSION_COPY, ROLE_DELETION_TEXTS } from '@discordia/core';
+import { Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { PERMISSION_COPY, ROLE_DELETION_TEXTS, ROLE_REORDER_TEXTS, byHierarchy, roleColor } from '@discordia/core';
+import { ShieldIcon } from '@discordia/ui';
 import type { Role } from '@discordia/api';
 
 interface RolesGroupProps {
@@ -11,6 +12,11 @@ interface RolesGroupProps {
     /** Whether "Eliminar" is offered on the role (SCRUM-64). */
     canDelete: (role: Role) => boolean;
     onDelete: (role: Role) => void;
+    /** Whether "Reordenar" is offered (SCRUM-65). */
+    canReorder: boolean;
+    onReorder: () => void;
+    /** Whether "Editar permisos" is offered on the role: only below the highest role of whoever looks. */
+    canEdit: (role: Role) => boolean;
 }
 
 export const RolesGroup = ({
@@ -21,6 +27,9 @@ export const RolesGroup = ({
     onViewMembers,
     canDelete,
     onDelete,
+    canReorder,
+    onReorder,
+    canEdit,
 }: RolesGroupProps) => (
     <div className="mb-4">
         <div className="flex items-center justify-between px-2 py-1 group">
@@ -30,19 +39,33 @@ export const RolesGroup = ({
             >
                 Roles
             </span>
-            {canManage && (
-                <button
-                    onClick={onAdd}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded"
-                    style={{ color: '#8e9297' }}
-                    title="Crear rol"
-                >
-                    <Plus size={14} />
-                </button>
-            )}
+            <span className="flex items-center gap-1">
+                {/* Always visible, unlike "Crear rol": it is how the list is ordered (SCRUM-65). */}
+                {canReorder && (
+                    <button
+                        onClick={onReorder}
+                        className="text-xs font-semibold px-1.5 rounded"
+                        style={{ color: '#b9bbbe', border: '1px solid #4f545c' }}
+                        title={ROLE_REORDER_TEXTS.title}
+                    >
+                        {ROLE_REORDER_TEXTS.action}
+                    </button>
+                )}
+                {canManage && (
+                    <button
+                        onClick={onAdd}
+                        className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded"
+                        style={{ color: '#8e9297' }}
+                        title="Crear rol"
+                    >
+                        <Plus size={14} />
+                    </button>
+                )}
+            </span>
         </div>
 
-        {roles.map(role => (
+        {/* The highest role first: dragging a role above another one makes it higher (SCRUM-65). */}
+        {byHierarchy(roles).map(role => (
             <div
                 key={role.id}
                 className="group/role flex items-center gap-2 text-sm px-2 py-1.5 mx-1 rounded"
@@ -50,7 +73,9 @@ export const RolesGroup = ({
                 onMouseEnter={e => (e.currentTarget.style.background = '#34373c')}
                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
             >
-                <Shield size={14} style={{ flexShrink: 0 }} />
+                <span className="flex shrink-0">
+                    <ShieldIcon size={14} color={roleColor(role)} />
+                </span>
                 <span className="truncate">{role.name}</span>
                 {role.is_default && (
                     <span
@@ -75,7 +100,7 @@ export const RolesGroup = ({
                     </button>
                 )}
 
-                {canManage && (
+                {canEdit(role) && (
                     <button
                         onClick={() => onEdit(role)}
                         className="opacity-0 group-hover/role:opacity-100 transition-opacity p-1 rounded shrink-0"
