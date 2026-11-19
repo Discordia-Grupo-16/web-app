@@ -35,6 +35,8 @@ export * from './ownership/useIncomingTransferWatch';
 export type * from './roles/types';
 export * from './roles/deletion';
 export * from './roles/hierarchy';
+export * from './roles/reorder';
+export * from './roles/reorderErrors';
 export * from './roles/errors';
 export * from './roles/texts';
 export * from './roles/useRoleDeletion';

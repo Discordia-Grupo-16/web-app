@@ -70,3 +70,5 @@ export interface RoleDeletion {
     /** Cancel or close. On `server-gone` it calls `onServerGone`. */
     close: () => void;
 }
+
+export type RoleReorderFailure = 'rejected' | 'conflict' | 'server-gone' | 'network' | 'service';
