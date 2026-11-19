@@ -39,6 +39,7 @@ export * from './roles/reorder';
 export * from './roles/reorderErrors';
 export * from './roles/reorderTexts';
 export * from './roles/useRoleReorder';
+export * from './roles/color';
 export * from './roles/errors';
 export * from './roles/texts';
 export * from './roles/useRoleDeletion';
