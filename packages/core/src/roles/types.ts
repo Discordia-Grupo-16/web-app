@@ -3,12 +3,23 @@ import type { Role } from '@discordia/api';
 /** Why "Eliminar" shows a message instead of the confirmation. */
 export type RoleDeletionBlocker = 'default-role' | 'sole-admin';
 
-/** Who deletes, with what the app already has loaded. */
-export interface RoleDeletionActor {
+/** Who acts on roles and members, with what the app already has loaded. */
+export interface HierarchyActor {
     isOwner: boolean;
     /** `my_permissions` of the server; NONE while it has not loaded. */
     permissions: number;
-    /** The roles of whoever deletes, from their row in the member list. Empty while it has not loaded. */
+    /** Their roles, from their row in the member list. Empty while it has not loaded. */
+    roles: readonly Role[];
+}
+
+/** Who deletes a role (SCRUM-64). The same actor as every hierarchy rule. */
+export type RoleDeletionActor = HierarchyActor;
+
+/** Whom an action that depends on the hierarchy is applied to. */
+export interface HierarchyTarget {
+    isOwner: boolean;
+    /** true when it is whoever acts: nobody acts on themselves. */
+    isSelf: boolean;
     roles: readonly Role[];
 }
 
