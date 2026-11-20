@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Modal, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
-import { PERMISSION_COPY } from '@discordia/core';
+import { PERMISSION_COPY, canManageRole, type HierarchyActor } from '@discordia/core';
 import { getErrorDetail, isNotFoundError, type Role, type ServerMember } from '@discordia/api';
 import { rolesService } from '@/shared/api';
 
@@ -10,6 +10,8 @@ interface Props {
   member: ServerMember;
   memberName: string;
   roles: Role[];
+  /** Who edits. The roles they cannot give or take away are shown disabled. */
+  actor: HierarchyActor;
   onClose: () => void;
   onRolesChange: (userId: string, roles: Role[]) => void;
   /** A 404 when giving or taking a role: the role list or the member list is out of date (SCRUM-64). */
@@ -30,6 +32,7 @@ export function MemberRolesModal({
   member,
   memberName,
   roles,
+  actor,
   onClose,
   onRolesChange,
   onStale,
@@ -40,6 +43,8 @@ export function MemberRolesModal({
   const has = (roleId: string) => member.roles.some(role => role.id === roleId);
 
   const toggle = async (role: Role, enabled: boolean) => {
+    // A disabled role is never sent, whatever event reaches it.
+    if (!canManageRole(role, actor)) return;
     setPending(role.id);
     setError(null);
     try {
@@ -54,9 +59,8 @@ export function MemberRolesModal({
         );
       }
     } catch (err) {
-      // The hierarchy is the backend's: it knows the roles of the caller and of the target,
-      // and this screen does not. The list is left untouched, so the switch goes back to
-      // what the server still holds.
+      // The backend still decides: the hierarchy here may be out of date. The list is left
+      // untouched, so the switch goes back to what the server still holds.
       setError(getErrorDetail(err) || PERMISSION_COPY.memberRoleError);
       if (isNotFoundError(err)) onStale?.();
     } finally {
@@ -77,18 +81,26 @@ export function MemberRolesModal({
             <Text className="text-[#99aab5] text-sm">{PERMISSION_COPY.noRolesYet}</Text>
           ) : (
             <ScrollView className="max-h-80">
-              {roles.map(role => (
-                <View key={role.id} className="flex-row items-center gap-3 py-2">
+              {roles.map(role => {
+                // A role at the height of the editor or above can be neither given nor taken
+                // away. It stays visible, on or off, so the list says which roles the member
+                // has (SCRUM-65).
+                const manageable = canManageRole(role, actor);
+                return (
+                <View key={role.id} className={`flex-row items-center gap-3 py-2 ${manageable ? '' : 'opacity-50'}`}>
                   <Text className="text-[#dcddde] text-sm flex-1">{role.name}</Text>
                   <Switch
                     value={has(role.id)}
-                    disabled={pending !== null}
+                    disabled={pending !== null || !manageable}
+                    // The screen reader says it cannot be changed, not only that it is off.
+                    accessibilityState={{ disabled: pending !== null || !manageable, checked: has(role.id) }}
                     onValueChange={enabled => toggle(role, enabled)}
                     accessibilityLabel={role.name}
                     trackColor={{ true: '#7289da', false: '#72767d' }}
                   />
                 </View>
-              ))}
+                );
+              })}
             </ScrollView>
           )}
 

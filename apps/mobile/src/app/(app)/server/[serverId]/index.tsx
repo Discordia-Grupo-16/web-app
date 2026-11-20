@@ -257,6 +257,7 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
               reloadRoles();
               reloadMembers();
             }}
+            actor={roleDeletionActor}
           />
         </View>
         {/* Not part of the spinner above: the bans only start loading once the server says

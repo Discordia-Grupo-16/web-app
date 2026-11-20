@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { PERMISSION_COPY, authorView, useAuth, usePublicProfiles } from '@discordia/core';
+import { PERMISSION_COPY, authorView, outranks, useAuth, usePublicProfiles, type HierarchyActor } from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
 import { BanMemberDialog } from './BanMemberDialog';
 import { KickMemberDialog } from './KickMemberDialog';
@@ -22,6 +22,8 @@ interface MembersSectionProps {
   renderMemberActions?: (member: ServerMember) => ReactNode;
   /** A 404 when giving or taking a role: the lists are out of date (SCRUM-64). */
   onStale?: () => void;
+  /** Who looks at the list. Without it, no action that depends on the hierarchy is offered. */
+  actor: HierarchyActor;
 }
 
 export function MembersSection({
@@ -37,6 +39,7 @@ export function MembersSection({
   onMemberBanned,
   renderMemberActions,
   onStale,
+  actor,
 }: MembersSectionProps) {
   const { user } = useAuth();
   const router = useRouter();
@@ -65,6 +68,9 @@ export function MembersSection({
         // The highest role is the one that names the member in the list: it is the one the
         // backend's hierarchy uses, and the list comes ordered by position.
         const topRole = memberRoles.at(-1);
+        // Editing their roles, expelling and banning need to be strictly above them in the
+        // hierarchy, like the backend asks. That leaves out the owner and oneself too.
+        const above = outranks(actor, { isOwner, isSelf: user_id === user?.id, roles: memberRoles });
 
         return (
           <View
@@ -94,9 +100,7 @@ export function MembersSection({
               {topRole && <Text className="text-[#72767d] text-xs ml-2">{topRole.name}</Text>}
             </TouchableOpacity>
 
-            {/* El dueño nunca es blanco: el backend lo rechaza, porque nadie está
-                por encima suyo en la jerarquía. */}
-            {canManage && !isOwner && (
+            {canManage && above && (
               <TouchableOpacity
                 onPress={() => setEditing(user_id)}
                 accessibilityLabel={PERMISSION_COPY.editMemberRoles(nameOf(user_id))}
@@ -106,9 +110,7 @@ export function MembersSection({
               </TouchableOpacity>
             )}
 
-            {/* Tampoco uno mismo: el backend lo rechaza, porque nadie está
-                estrictamente por encima de sí mismo. */}
-            {canKick && !isOwner && user_id !== user?.id && (
+            {canKick && above && (
               <TouchableOpacity
                 onPress={() => setKicking(user_id)}
                 accessibilityLabel={PERMISSION_COPY.kickMember(nameOf(user_id))}
@@ -120,7 +122,7 @@ export function MembersSection({
               </TouchableOpacity>
             )}
 
-            {canBan && !isOwner && user_id !== user?.id && (
+            {canBan && above && (
               <TouchableOpacity
                 onPress={() => setBanning(user_id)}
                 accessibilityLabel={PERMISSION_COPY.banMember(nameOf(user_id))}
@@ -144,6 +146,7 @@ export function MembersSection({
           member={editingMember}
           memberName={nameOf(editingMember.user_id)}
           roles={roles}
+          actor={actor}
           onClose={() => setEditing(null)}
           onRolesChange={onRolesChange}
           onStale={onStale}
