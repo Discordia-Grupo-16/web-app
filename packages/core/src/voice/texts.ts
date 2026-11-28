@@ -28,6 +28,9 @@ export const VOICE_TEXTS = {
         'El navegador tiene bloqueada la cámara para este sitio. Habilitala desde el ícono del candado en la barra de direcciones y volvé a activar la cámara.',
     cameraBlockedMobile: 'El permiso de la cámara está bloqueado. Habilitalo desde la configuración de la app.',
     cameraUnavailable: 'No se pudo abrir la cámara. Fijate que ninguna otra app la esté usando.',
+    // The short version for the call bar; the full phrase lives in the call panel and the mic button's description.
+    serverMutedShort: 'Silenciado por un moderador',
+    serverMutedShortUntil: (time: string) => `Silenciado hasta ${time}`,
 } as const;
 
 export const VOICE_JOIN_ERROR_TEXTS: Record<VoiceJoinError, string> = {
