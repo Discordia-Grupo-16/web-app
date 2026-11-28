@@ -20,7 +20,7 @@ export const VoiceCallGrid = ({ participants }: { participants: ChannelParticipa
           speaking={!p.muted && speakingIds.has(p.userId)}
           locallyMuted={locallyMuted.has(p.userId)}
           width={size}
-          height={tileHeight(size)}
+          height={tileHeight(size, participants.length)}
           // The handler is the controller's, stable: wrapping it per tile would break the memo.
           onToggleLocalMute={p.isSelf ? undefined : toggleLocalMute}
         />

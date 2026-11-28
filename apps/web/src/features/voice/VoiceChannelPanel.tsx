@@ -25,9 +25,11 @@ export const VoiceChannelPanel = ({ channel, canJoin }: { channel: VoiceChannelR
     const ownAttempt = attempt?.channel.id === channel.id ? attempt : null;
 
     if (inCall) {
+        // [scrollbar-gutter:stable]: the scrollbar's room is always reserved, so its showing up does not change
+        // the measured width of the grid and the columns do not flip back and forth.
         return (
-            <section aria-label="Llamada" className="flex-1 overflow-y-auto px-6 py-6">
-                <div className="max-w-4xl mx-auto flex flex-col gap-4">
+            <section aria-label="Llamada" className="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-6 py-6">
+                <div className="min-h-full flex flex-col gap-4">
                     <p className="text-sm font-semibold" style={{ color: '#3ba55d' }}>
                         Estás en la llamada
                     </p>

@@ -137,6 +137,26 @@ describe('VoiceChannelPanel', () => {
         expect(screen.getByRole('status')).toHaveTextContent(VOICE_TEXTS.serverMuted);
     });
 
+    it('reserves the room of the scrollbar, so the measured width does not change when it shows up', () => {
+        vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connectedTo(general) }));
+        render(<VoiceChannelPanel channel={general} canJoin />);
+
+        const panel = screen.getByRole('region', { name: 'Llamada' });
+        expect(panel).toHaveClass('overflow-y-auto', '[scrollbar-gutter:stable]');
+    });
+
+    it('lets the grid use the whole panel, without a maximum width (C9)', () => {
+        vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connectedTo(general) }));
+        render(<VoiceChannelPanel channel={general} canJoin />);
+
+        const panel = screen.getByRole('region', { name: 'Llamada' });
+        const grid = within(panel).getByRole('list', { name: 'Participantes de la llamada' });
+        // Nothing between the panel and the grid caps its width (the tiles' own labels do, and that is fine).
+        for (let el = grid.parentElement; el && el !== panel; el = el.parentElement) {
+            expect(el.className).not.toMatch(/max-w-/);
+        }
+    });
+
     it('says nothing of a mute that is not there', () => {
         vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connectedTo(general) }));
         render(<VoiceChannelPanel channel={general} canJoin />);

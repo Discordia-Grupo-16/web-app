@@ -1,9 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VOICE_TEXTS, VoiceContext, VoiceSpeakersContext, type ChannelParticipantView } from '@discordia/core';
 import { voiceValue } from './testing';
-import { gridColumns } from './gridColumns';
 import { VoiceCallGrid } from './VoiceCallGrid';
 
 const ANA_ID = '22222222-2222-2222-2222-222222222222';
@@ -25,21 +24,24 @@ const participants = [view(ANA_ID, 'Ana'), view('me', 'Milton', { isSelf: true }
 const highlighted = () =>
     screen.getAllByRole('listitem').filter((i) => i.hasAttribute('data-speaking')).map((i) => i.textContent);
 
-describe('gridColumns (C9)', () => {
-    it.each([
-        [1, 1],
-        [2, 2],
-        [4, 2],
-        [5, 3],
-    ] as const)('gives %i tile(s) %i column(s)', (tiles, columns) => {
-        expect(gridColumns(tiles)).toBe(columns);
-    });
+// jsdom has no layout: the container is "measured" by hand, through the observer the grid creates.
+let resize: (width: number, height: number) => void;
 
-    it('does not break with nobody, and keeps three columns for a big call', () => {
-        expect(gridColumns(0)).toBe(1);
-        expect(gridColumns(12)).toBe(3);
-    });
+beforeEach(() => {
+    vi.stubGlobal(
+        'ResizeObserver',
+        class {
+            constructor(callback: ResizeObserverCallback) {
+                resize = (width, height) =>
+                    act(() => callback([{ contentRect: { width, height } } as ResizeObserverEntry], this as never));
+            }
+            observe() {}
+            disconnect() {}
+        },
+    );
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('VoiceCallGrid', () => {
     it('draws one tile per participant, in a list named for the call', () => {
@@ -54,18 +56,35 @@ describe('VoiceCallGrid', () => {
     });
 
     it.each([
-        [1, 'repeat(1, minmax(0, 1fr))'],
-        [3, 'repeat(2, minmax(0, 1fr))'],
-        [5, 'repeat(3, minmax(0, 1fr))'],
-    ] as const)('lays %i tile(s) out as %s', (count, template) => {
+        // participants, panel, template: the columns and the width come from bestGridLayout (C9).
+        [1, [1200, 700], 'repeat(1, 1200px)'],
+        [3, [1200, 700], 'repeat(2, 596px)'],
+        [8, [1200, 700], 'repeat(3, 394px)'],
+        [8, [500, 300], 'repeat(2, 246px)'],
+    ] as const)('lays %i tile(s) out in a panel of %j as %s', (count, [width, height], template) => {
         const many = Array.from({ length: count }, (_, i) => view(`u${i}`, `User ${i}`));
         render(
             <VoiceContext.Provider value={voiceValue()}>
                 <VoiceCallGrid participants={many} />
             </VoiceContext.Provider>,
         );
+        resize(width, height);
 
         expect(screen.getByRole('list').style.gridTemplateColumns).toBe(template);
+    });
+
+    it('lays the tiles out again when the panel changes size', () => {
+        const many = Array.from({ length: 4 }, (_, i) => view(`u${i}`, `User ${i}`));
+        render(
+            <VoiceContext.Provider value={voiceValue()}>
+                <VoiceCallGrid participants={many} />
+            </VoiceContext.Provider>,
+        );
+
+        resize(1200, 700);
+        expect(screen.getByRole('list').style.gridTemplateColumns).toBe('repeat(2, 596px)');
+        resize(500, 300);
+        expect(screen.getByRole('list').style.gridTemplateColumns).toBe('repeat(2, 246px)');
     });
 
     it('marks who is speaking with the speakers context', () => {

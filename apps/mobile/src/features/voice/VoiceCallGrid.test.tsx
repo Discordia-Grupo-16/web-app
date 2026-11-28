@@ -33,17 +33,25 @@ describe('VoiceCallGrid', () => {
     expect(screen.getByTestId('voice-tile-u2')).toBeTruthy();
   });
 
-  it('gives a tile alone the whole width of the screen', async () => {
+  it('gives a tile alone the whole width of the screen, horizontal', async () => {
     await render(<VoiceCallGrid participants={[view('u1', 'Ana')]} />);
 
-    expect(screen.getByTestId('voice-tile-u1')).toHaveStyle({ width: 368, height: 491 });
+    expect(screen.getByTestId('voice-tile-u1')).toHaveStyle({ width: 368, height: 276 });
   });
 
-  it('puts two tiles side by side', async () => {
+  it('gives each of two tiles the whole width, horizontal, one under the other', async () => {
     await render(<VoiceCallGrid participants={[view('u1', 'Ana'), view('u2', 'Beto')]} />);
 
-    expect(screen.getByTestId('voice-tile-u1')).toHaveStyle({ width: 180, height: 240 });
-    expect(screen.getByTestId('voice-tile-u2')).toHaveStyle({ width: 180, height: 240 });
+    expect(screen.getByTestId('voice-tile-u1')).toHaveStyle({ width: 368, height: 276 });
+    expect(screen.getByTestId('voice-tile-u2')).toHaveStyle({ width: 368, height: 276 });
+  });
+
+  it('puts three or more tiles in two vertical columns', async () => {
+    await render(<VoiceCallGrid participants={[view('u1', 'Ana'), view('u2', 'Beto'), view('u3', 'Cami')]} />);
+
+    for (const id of ['u1', 'u2', 'u3']) {
+      expect(screen.getByTestId(`voice-tile-${id}`)).toHaveStyle({ width: 180, height: 240 });
+    }
   });
 
   it('marks who is speaking, and nobody who is muted (S8)', async () => {
