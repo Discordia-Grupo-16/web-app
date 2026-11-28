@@ -7,9 +7,14 @@ import {
     insertMention,
     MAX_MENTIONED_ROLES,
     MAX_MENTIONED_USERS,
+    MAX_MENTION_SUGGESTIONS,
     mentionQuery,
     mentionsMe,
+    mentionText,
     splitMentions,
+    suggestMentions,
+    UNKNOWN_ROLE_MENTION,
+    UNKNOWN_USER_MENTION,
     type MentionPick,
 } from './mentions';
 
@@ -246,5 +251,69 @@ describe('exceedsMentionLimits', () => {
 
     it('does not count @everyone or marks that are not mentions', () => {
         expect(exceedsMentionLimits(`${users(MAX_MENTIONED_USERS)} @everyone <@no>`)).toBe(false);
+    });
+});
+
+describe('mentionText', () => {
+    const names = {
+        user: (id: string) => (id === ANA ? 'Ana' : undefined),
+        role: (id: string) => (id === MODS ? 'Moderador' : undefined),
+    };
+
+    it('shows the name of a known user or role, resolved or not', () => {
+        expect(mentionText({ kind: 'user', id: ANA, resolved: true }, names)).toBe('@Ana');
+        expect(mentionText({ kind: 'user', id: ANA, resolved: false }, names)).toBe('@Ana');
+        expect(mentionText({ kind: 'role', id: MODS, resolved: true }, names)).toBe('@Moderador');
+        expect(mentionText({ kind: 'everyone', resolved: false }, names)).toBe('@everyone');
+    });
+
+    it('never the raw id: an unknown one is shown as unknown', () => {
+        expect(mentionText({ kind: 'user', id: BETO, resolved: true }, names)).toBe(UNKNOWN_USER_MENTION);
+        expect(mentionText({ kind: 'role', id: BETO, resolved: false }, names)).toBe(UNKNOWN_ROLE_MENTION);
+    });
+});
+
+describe('suggestMentions', () => {
+    const users = [
+        { id: 'u1', label: 'Ana María' },
+        { id: 'u2', label: 'Juan Pérez' },
+        { id: 'u3', label: 'Evaristo' },
+    ];
+    const roles = [{ id: 'r1', label: 'Moderador' }, { id: 'r2', label: 'Equipo' }];
+
+    it('filters by the start of any word of the name, without accents or case', () => {
+        expect(suggestMentions({ query: 'pe', users, roles, canMentionEveryone: false })).toEqual([
+            { kind: 'user', id: 'u2', label: 'Juan Pérez' },
+        ]);
+        expect(suggestMentions({ query: 'MAR', users, roles, canMentionEveryone: false })).toEqual([
+            { kind: 'user', id: 'u1', label: 'Ana María' },
+        ]);
+    });
+
+    it('without MENTION_EVERYONE it never offers roles or @everyone (CA4)', () => {
+        expect(suggestMentions({ query: 'e', users, roles, canMentionEveryone: false })).toEqual([
+            { kind: 'user', id: 'u3', label: 'Evaristo' },
+        ]);
+    });
+
+    it('with it, members first and then the roles and @everyone that match', () => {
+        expect(suggestMentions({ query: 'e', users, roles, canMentionEveryone: true })).toEqual([
+            { kind: 'user', id: 'u3', label: 'Evaristo' },
+            { kind: 'role', id: 'r2', label: 'Equipo' },
+            { kind: 'everyone' },
+        ]);
+    });
+
+    it('shows at most 8, and leaves room for @everyone in a big server', () => {
+        const many = Array.from({ length: 20 }, (_, i) => ({ id: `u${i}`, label: `Eva ${i}` }));
+
+        const shown = suggestMentions({ query: 'ev', users: many, roles: [], canMentionEveryone: true });
+
+        expect(shown).toHaveLength(MAX_MENTION_SUGGESTIONS);
+        expect(shown[shown.length - 1]).toEqual({ kind: 'everyone' });
+    });
+
+    it('an empty query offers everyone it can', () => {
+        expect(suggestMentions({ query: '', users, roles: [], canMentionEveryone: false })).toHaveLength(3);
     });
 });
