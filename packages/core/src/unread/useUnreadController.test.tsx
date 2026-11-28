@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChannelUnread, InvalidateFrame, MessageCreatedFrame, ReadState, ReadStateUpdatedFrame } from '@discordia/api';
+import type { ChannelUnread, InvalidateFrame, MentionFrame, MessageCreatedFrame, ReadState, ReadStateUpdatedFrame } from '@discordia/api';
 import { RealtimeContext, type RealtimeContextValue } from '../chat/realtimeContext';
 import { UnreadContext } from './unreadContext';
 import { ACCESS_RELOAD_GROUP_MS, MARK_READ_GROUP_MS, useUnreadController, type UnreadControllerOptions } from './useUnreadController';
@@ -32,6 +32,7 @@ const created = (n: number, overrides: Partial<MessageCreatedFrame> = {}): Messa
     content: 'hola',
     createdAt: at(n),
     clientMessageId: `cm${n}`,
+    mentions: { userIds: [], roleIds: [], everyone: false },
     ...overrides,
 });
 
@@ -48,6 +49,7 @@ const createFakeRealtime = () => {
     const reads = new Set<(frame: ReadStateUpdatedFrame) => void>();
     const reconnects = new Set<() => void>();
     const invalidates = new Set<(frame: InvalidateFrame) => void>();
+    const mentions = new Set<(frame: MentionFrame) => void>();
     const value = {
         onMessageCreated: (h: (frame: MessageCreatedFrame) => void) => {
             messages.add(h);
@@ -65,6 +67,10 @@ const createFakeRealtime = () => {
             invalidates.add(h);
             return () => void invalidates.delete(h);
         },
+        onMention: (h: (frame: MentionFrame) => void) => {
+            mentions.add(h);
+            return () => void mentions.delete(h);
+        },
     } as unknown as RealtimeContextValue;
     return {
         value,
@@ -74,7 +80,8 @@ const createFakeRealtime = () => {
         reconnect: () => act(() => reconnects.forEach((h) => h())),
         notice: (frame: Omit<InvalidateFrame, 'type'>) =>
             act(() => invalidates.forEach((h) => h({ type: 'invalidate', ...frame }))),
-        subscribers: () => messages.size + reads.size + reconnects.size + invalidates.size,
+        mention: (frame: Omit<MentionFrame, 'type'>) => act(() => mentions.forEach((h) => h({ type: 'mention', ...frame }))),
+        subscribers: () => messages.size + reads.size + reconnects.size + invalidates.size + mentions.size,
     };
 };
 
@@ -214,6 +221,61 @@ describe('useUnreadController', () => {
         expect(unreadOf(hook)).toBe(false);
     });
 
+    describe('mentions (SCRUM-47)', () => {
+        const mentionOf = (n: number, overrides: Partial<MentionFrame> = {}) => ({
+            messageId: `m${n}`,
+            channelId: 'c1',
+            serverId: 's1',
+            authorId: 'other',
+            createdAt: at(n),
+            ...overrides,
+        });
+        const mentionCountOf = (hook: Awaited<ReturnType<typeof setup>>) => hook.result.current.state.byChannel.c1?.mentionCount;
+
+        it('a mention in a channel that is not open lights its counter at once', async () => {
+            service.getUnread.mockResolvedValue([item({ unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) })]);
+            const hook = await setup();
+
+            realtime.message(created(3));
+            realtime.mention(mentionOf(3));
+
+            expect(mentionCountOf(hook)).toBe(1);
+            expect(unreadOf(hook)).toBe(true);
+        });
+
+        it('a mention in the channel that is open and visible is seen: the counter stays at 0', async () => {
+            service.getUnread.mockResolvedValue([item({ unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) })]);
+            const hook = await setup();
+            await act(async () => hook.result.current.setActiveChannel('c1', true));
+
+            realtime.message(created(3));
+            realtime.mention(mentionOf(3));
+
+            expect(mentionCountOf(hook)).toBe(0);
+        });
+
+        it('a mention in the channel open in a hidden tab still counts', async () => {
+            service.getUnread.mockResolvedValue([item({ unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) })]);
+            const hook = await setup();
+            await act(async () => hook.result.current.setActiveChannel('c1', false));
+
+            realtime.message(created(3));
+            realtime.mention(mentionOf(3));
+
+            expect(mentionCountOf(hook)).toBe(1);
+        });
+
+        it('the user\'s own @everyone does not count', async () => {
+            service.getUnread.mockResolvedValue([item({ unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) })]);
+            const hook = await setup();
+
+            realtime.message(created(3, { authorId: ME }));
+            realtime.mention(mentionOf(3, { authorId: ME }));
+
+            expect(mentionCountOf(hook)).toBe(0);
+        });
+    });
+
     it('a message of the user does not make the channel unread', async () => {
         service.getUnread.mockResolvedValue([item({ unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) })]);
         const hook = await setup();
@@ -248,7 +310,7 @@ describe('useUnreadController', () => {
 
     it('unsubscribes from the socket on unmount', async () => {
         const hook = await setup();
-        expect(realtime.subscribers()).toBe(4);
+        expect(realtime.subscribers()).toBe(5);
 
         hook.unmount();
 

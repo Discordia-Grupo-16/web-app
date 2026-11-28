@@ -68,11 +68,14 @@ function baseConfig(overrides: Record<string, unknown> = {}) {
     };
 }
 
+const NO_MENTIONS = { userIds: [], roleIds: [], everyone: false };
+
 const ACK_FRAME = {
     type: 'message.ack',
     clientMessageId: 'cm-1',
     messageId: 'm-1',
     createdAt: '2026-01-01T00:00:00.000Z',
+    mentions: NO_MENTIONS,
 };
 
 beforeEach(() => {
@@ -266,14 +269,74 @@ describe('receiving', () => {
             channelId: 'c1',
             serverId: 's1',
             authorId: 'u1',
-            content: 'hi',
+            content: 'hi <@b>',
             createdAt: '2026-01-01T00:00:00.000Z',
             clientMessageId: 'cm-1',
+            mentions: { userIds: ['b'], roleIds: [], everyone: false },
         };
         socket.message(frame);
 
         expect(onCreated).toHaveBeenCalledWith(frame);
     });
+
+    it.each([
+        ['message.created', 'messageCreated', { channelId: 'c1', serverId: 's1', authorId: 'u1', content: 'hi', createdAt: '2026-01-01T00:00:00Z', clientMessageId: 'cm-1' }],
+        ['message.updated', 'messageUpdated', { channelId: 'c1', serverId: 's1', authorId: 'u1', content: 'hi', editedAt: '2026-01-01T00:00:00Z' }],
+        ['message.ack', 'ack', { clientMessageId: 'cm-1', createdAt: '2026-01-01T00:00:00Z' }],
+    ] as const)('completes a %s without mentions with the empty value instead of dropping it: an older chat sends none', async (type, event, rest) => {
+        const { client, socket } = await openClient();
+        const handler = vi.fn();
+        client.on(event, handler);
+
+        socket.message({ type, messageId: 'm-1', ...rest });
+        socket.message({ type, messageId: 'm-2', ...rest, mentions: { userIds: 'b' } });
+
+        expect(handler).toHaveBeenCalledTimes(2);
+        expect(handler).toHaveBeenNthCalledWith(1, { type, messageId: 'm-1', ...rest, mentions: NO_MENTIONS });
+        // A malformed value is no better than a missing one: the UI would break on it.
+        expect(handler).toHaveBeenNthCalledWith(2, { type, messageId: 'm-2', ...rest, mentions: NO_MENTIONS });
+    });
+
+    it('emits mention with the parsed frame', async () => {
+        const { client, socket } = await openClient();
+        const onMention = vi.fn();
+        client.on('mention', onMention);
+
+        const frame = {
+            type: 'mention',
+            messageId: 'm1',
+            channelId: 'c1',
+            serverId: 's1',
+            authorId: 'u1',
+            createdAt: '2026-11-28T12:00:00.123Z',
+        };
+        socket.message(frame);
+
+        expect(onMention).toHaveBeenCalledTimes(1);
+        expect(onMention).toHaveBeenCalledWith(frame);
+    });
+
+    it.each(['messageId', 'channelId', 'serverId', 'authorId', 'createdAt'])(
+        'drops a mention without %s: it cannot be placed, deduplicated, ordered or told apart from the own',
+        async (field) => {
+            const { client, socket } = await openClient();
+            const onMention = vi.fn();
+            client.on('mention', onMention);
+            const frame: Record<string, unknown> = {
+                type: 'mention',
+                messageId: 'm1',
+                channelId: 'c1',
+                serverId: 's1',
+                authorId: 'u1',
+                createdAt: '2026-11-28T12:00:00Z',
+            };
+            delete frame[field];
+
+            expect(() => socket.message(frame)).not.toThrow();
+
+            expect(onMention).not.toHaveBeenCalled();
+        },
+    );
 
     it('emits errorFrame on error, with and without details.maxLength', async () => {
         const { client, socket } = await openClient();
@@ -331,6 +394,7 @@ describe('receiving', () => {
             authorId: 'u1',
             content: 'corregido',
             editedAt: '2026-11-09T15:30:00.123Z',
+            mentions: { userIds: [], roleIds: ['r1'], everyone: true },
         };
         socket.message(frame);
 

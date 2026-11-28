@@ -10,7 +10,7 @@ import {
 
 export interface UnreadIndicator {
     unread: boolean;
-    /** Always 0 until the optional "Menciones" story exists. */
+    /** Unread messages that mention the user (SCRUM-47); for a server, the sum of its channels. */
     mentionCount: number;
 }
 

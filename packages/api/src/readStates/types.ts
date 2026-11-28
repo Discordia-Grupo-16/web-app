@@ -16,6 +16,9 @@ export interface ChannelUnread {
     lastReadMessageId: string | null;
     lastReadAt: string | null;
     unread: boolean;
-    /** Siempre 0 hasta que exista la optativa "Menciones". */
+    /**
+     * Mensajes sin leer que mencionan al usuario, directo, por un rol suyo o con `@everyone`
+     * (SCRUM-47). Cuenta desde lo leído y desde que entró al servidor, con tope 100.
+     */
     mentionCount: number;
 }

@@ -14,6 +14,7 @@ const edited: MessageDto = {
     clientMessageId: 'cm1',
     reactions: [],
     reactionsVersion: 0,
+    mentions: { userIds: [], roleIds: [], everyone: false },
 };
 
 const reacted: MessageReactionsDto = {
