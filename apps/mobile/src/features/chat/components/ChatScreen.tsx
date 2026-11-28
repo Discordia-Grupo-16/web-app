@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { Role, ServerMember } from '@discordia/api';
 import { KeyboardAvoidingView } from '@/shared/ui/keyboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useAuth, useChannelMessages } from '@discordia/core';
+import { splitMentions, useAuth, useChannelMessages, useMentionDirectory } from '@discordia/core';
 import { ConnectionBanner } from './ConnectionBanner';
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
@@ -15,7 +16,15 @@ interface ChatScreenProps {
   canManageMessages: boolean;
   /** ADD_REACTIONS, resolved by `community`. The backend checks it too: this only shows the option. */
   canAddReactions: boolean;
+  /** MENTION_EVERYONE: roles and `@everyone` are suggested only with it (SCRUM-47). */
+  canMentionEveryone?: boolean;
+  /** The members and roles of the server: who can be mentioned, and the names of the marks. */
+  members?: ServerMember[];
+  roles?: Role[];
 }
+
+const NO_MEMBERS: ServerMember[] = [];
+const NO_ROLES: Role[] = [];
 
 export const ChatScreen = ({
   channelId,
@@ -23,6 +32,9 @@ export const ChatScreen = ({
   canSendMessages,
   canManageMessages,
   canAddReactions,
+  canMentionEveryone = false,
+  members = NO_MEMBERS,
+  roles = NO_ROLES,
 }: ChatScreenProps) => {
   const { user } = useAuth();
   const headerHeight = useHeaderHeight();
@@ -34,6 +46,17 @@ export const ChatScreen = ({
     rejected, clearRejected,
   } = useChannelMessages(channelId);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  // A message can mention someone who is no longer a member: their name is asked for too.
+  const mentionedIds = useMemo(
+    () => [
+      ...new Set(
+        messages.flatMap((m) => splitMentions(m.content, m.mentions).flatMap((s) => (s.kind === 'user' ? [s.id] : []))),
+      ),
+    ],
+    [messages],
+  );
+  const mentionDirectory = useMentionDirectory(members, roles, user, mentionedIds);
 
   // What is being edited is looked up on every render and never kept: the message has to still be in
   // the list, be the user's, and the user has to still be able to write. If SEND_MESSAGES is taken
@@ -68,6 +91,7 @@ export const ChatScreen = ({
           onDelete={deleteMessage}
           canAddReactions={canAddReactions}
           onReact={setReaction}
+          mentionDirectory={mentionDirectory}
         />
         <MessageComposer
           // Keyed by the message: starting or leaving an edit gives the composer a fresh state.
@@ -79,6 +103,8 @@ export const ChatScreen = ({
           rejected={rejected}
           onRejectedHandled={clearRejected}
           canSendMessages={canSendMessages}
+          mentionDirectory={mentionDirectory}
+          canMentionEveryone={canMentionEveryone}
           editing={
             canEdit && editingMessage
               ? {

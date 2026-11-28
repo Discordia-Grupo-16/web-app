@@ -1,14 +1,25 @@
 import { useParams } from 'react-router-dom';
 import { Hash, Volume2 } from 'lucide-react';
-import { ADD_REACTIONS, MANAGE_MESSAGES, NONE, SEND_MESSAGES, canJoinVoice, hasPermission, useMarkChannelRead } from '@discordia/core';
+import {
+    ADD_REACTIONS,
+    MANAGE_MESSAGES,
+    MENTION_EVERYONE,
+    NONE,
+    SEND_MESSAGES,
+    canJoinVoice,
+    hasPermission,
+    useMarkChannelRead,
+} from '@discordia/core';
 import { ChatPanel } from '@/features/chat';
+import { useMembers } from '@/features/members';
+import { useRoles } from '@/features/roles';
 import { useCurrentServer } from '@/features/servers';
 import { VoiceChannelPanel } from '@/features/voice';
 import { useTabVisible } from '@/shared/hooks/useTabVisible';
 
 // The channel screen: the header, and the chat or the voice panel depending on the channel type.
 export const ChannelRoute = () => {
-    const { channelId } = useParams();
+    const { serverId, channelId } = useParams();
     // The whole server and not just the channel: `my_permissions` comes with it, and it is what
     // decides whether the composer is usable. It is the one the side panel already loaded, so a
     // change in permissions costs a single request and reaches both at once.
@@ -20,6 +31,12 @@ export const ChannelRoute = () => {
     // messages, and a hidden tab does not read what arrives.
     const tabVisible = useTabVisible();
     useMarkChannelRead(channel?.id ?? '', tabVisible && channel?.type === 'text');
+
+    // Who can be mentioned and what each mark is called (SCRUM-47). The side panel loads the same
+    // two lists; sharing them would mean lifting that state, which is left for another change. Here
+    // they do not reload between channels of the same server, only when the server changes.
+    const { members } = useMembers(serverId);
+    const { roles } = useRoles(serverId);
 
     // Until the new channel loads, don't keep rendering the previous one.
     if (!channel) return null;
@@ -61,6 +78,9 @@ export const ChannelRoute = () => {
                     canSendMessages={hasPermission(server?.my_permissions ?? NONE, SEND_MESSAGES)}
                     canManageMessages={hasPermission(server?.my_permissions ?? NONE, MANAGE_MESSAGES)}
                     canAddReactions={hasPermission(server?.my_permissions ?? NONE, ADD_REACTIONS)}
+                    canMentionEveryone={hasPermission(server?.my_permissions ?? NONE, MENTION_EVERYONE)}
+                    members={members}
+                    roles={roles}
                 />
             )}
         </div>

@@ -1,14 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, ActivityIndicator, Alert } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { ADD_REACTIONS, NONE, MANAGE_MESSAGES, SEND_MESSAGES, hasPermission, useMarkChannelRead } from '@discordia/core';
+import {
+  ADD_REACTIONS,
+  MANAGE_MESSAGES,
+  MENTION_EVERYONE,
+  NONE,
+  SEND_MESSAGES,
+  hasPermission,
+  useMarkChannelRead,
+} from '@discordia/core';
 import { serversService } from '@/shared/api';
 import { isGoneError } from '@discordia/api';
+import type { Role, ServerMember } from '@discordia/api';
 import { ChatScreen } from '../components/ChatScreen';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 import { useScreenVisible } from '@/shared/hooks/useScreenVisible';
 
-export function ChannelScreen() {
+interface ChannelScreenProps {
+  /** Who can be mentioned and what each mark is called (SCRUM-47). Loaded by the route. */
+  members?: ServerMember[];
+  roles?: Role[];
+}
+
+export function ChannelScreen({ members, roles }: ChannelScreenProps = {}) {
   const { serverId, channelId, name } = useLocalSearchParams<{ serverId: string; channelId: string; name?: string }>();
   const navigation = useNavigation();
   const router = useRouter();
@@ -104,6 +119,9 @@ export function ChannelScreen() {
       canSendMessages={hasPermission(permissions, SEND_MESSAGES)}
       canManageMessages={hasPermission(permissions, MANAGE_MESSAGES)}
       canAddReactions={hasPermission(permissions, ADD_REACTIONS)}
+      canMentionEveryone={hasPermission(permissions, MENTION_EVERYONE)}
+      members={members}
+      roles={roles}
     />
   );
 }

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { Hash } from 'lucide-react';
 import type { User } from '@discordia/api';
-import type { ChatMessage, PendingMessage } from '@discordia/core';
+import type { ChatMessage, MentionDirectory, PendingMessage } from '@discordia/core';
 import {
     authorView,
     deleteErrorText,
+    EMPTY_MENTION_DIRECTORY,
     ERROR_TEXTS,
     isRetryable,
+    mentionsMe,
     reactionErrorText,
     reactionSummary,
     usePublicProfiles,
@@ -45,6 +47,10 @@ interface MessageListProps {
     canAddReactions: boolean;
     /** Adds (`reacted: true`) or takes back a reaction. Rejects with the HTTP error if the server refuses. */
     onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
+    /** Names for the marks, the user's roles and who can be suggested while editing (SCRUM-47). */
+    mentionDirectory?: MentionDirectory;
+    /** MENTION_EVERYONE, for the suggestions while editing. */
+    canMentionEveryone?: boolean;
 }
 
 const STICK_TO_BOTTOM_PX = 100;
@@ -74,6 +80,8 @@ export const MessageList = ({
     onDelete,
     canAddReactions,
     onReact,
+    mentionDirectory = EMPTY_MENTION_DIRECTORY,
+    canMentionEveryone = false,
 }: MessageListProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const nearBottomRef = useRef(true);
@@ -240,6 +248,12 @@ export const MessageList = ({
                                 onReact={(emoji, reacted) => void react(message.messageId, emoji, reacted)}
                                 reactionError={reactionError?.messageId === message.messageId ? reactionError.text : null}
                                 onSelectAuthor={() => openProfile(message.authorId)}
+                                mentions={message.mentions}
+                                mentionDirectory={mentionDirectory}
+                                canMentionEveryone={canMentionEveryone}
+                                highlighted={
+                                    currentUser !== null && mentionsMe(message, currentUser.id, mentionDirectory.myRoleIds)
+                                }
                             />
                         );
                     })}
@@ -257,6 +271,7 @@ export const MessageList = ({
                             onRetry={isRetryable(message.errorCode) ? () => onRetry(message.clientMessageId) : undefined}
                             retryDisabled={!canRetry}
                             onDiscard={() => onDiscard(message.clientMessageId)}
+                            mentionDirectory={mentionDirectory}
                         />
                     ))}
                 </>

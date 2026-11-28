@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import type { ReactionChip } from '@discordia/core';
+import type { MentionsDto } from '@discordia/api';
+import { EMPTY_MENTION_DIRECTORY, type MentionDirectory, type ReactionChip } from '@discordia/core';
+import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
 import { ReactionBar } from './ReactionBar';
 import { ReactionPicker } from './ReactionPicker';
@@ -40,6 +42,14 @@ interface MessageItemProps {
     retryDisabled?: boolean;
     onDiscard?: () => void;
     onSelectAuthor?: () => void;
+    /** What `chat` resolved as mentions (SCRUM-47). Absent on a message still being sent. */
+    mentions?: MentionsDto | null;
+    /** Names for the marks, and who can be suggested while editing. */
+    mentionDirectory?: MentionDirectory;
+    /** MENTION_EVERYONE, for the suggestions while editing. */
+    canMentionEveryone?: boolean;
+    /** The message mentions the user: the row stands out (SCRUM-47). */
+    highlighted?: boolean;
 }
 
 const NO_REACTIONS: ReactionChip[] = [];
@@ -86,6 +96,10 @@ export const MessageItem = ({
     retryDisabled = false,
     onDiscard,
     onSelectAuthor,
+    mentions = null,
+    mentionDirectory = EMPTY_MENTION_DIRECTORY,
+    canMentionEveryone = false,
+    highlighted = false,
 }: MessageItemProps) => {
     const mineEmojis = useMemo(
         () => new Set(reactions.filter((chip) => chip.mine).map((chip) => chip.emoji)),
@@ -109,9 +123,11 @@ export const MessageItem = ({
     return (
         <div
             className="group flex gap-4 px-4 py-1 hover:bg-black/5"
+            data-highlighted={highlighted || undefined}
             style={{
                 opacity: sending ? 0.5 : 1,
-                borderLeft: failed ? '2px solid #ed4245' : '2px solid transparent',
+                borderLeft: failed ? '2px solid #ed4245' : highlighted ? '2px solid #faa61a' : '2px solid transparent',
+                backgroundColor: highlighted ? 'rgba(250, 166, 26, 0.08)' : undefined,
             }}
             title={errorTitle}
         >
@@ -177,11 +193,13 @@ export const MessageItem = ({
                         maxLength={maxLength}
                         onSave={onSaveEdit}
                         onCancel={onCancelEdit}
+                        mentionDirectory={mentionDirectory}
+                        canMentionEveryone={canMentionEveryone}
                     />
                 ) : (
                     /* Content comes from other users: always rendered as text, never as HTML. */
                     <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
-                        {content}
+                        <MessageContent content={content} mentions={mentions} names={mentionDirectory.names} />
                         {editedAt && (
                             <span className="ml-1 text-xs" style={{ color: '#72767d' }} title={formatFullDate(editedAt)}>
                                 (editado)
