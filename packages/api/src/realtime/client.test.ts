@@ -502,6 +502,65 @@ describe('receiving', () => {
         expect(onReadState).not.toHaveBeenCalled();
     });
 
+    const SETTING = {
+        scopeType: 'channel',
+        scopeId: 'c1',
+        serverId: 's1',
+        level: 'all',
+        muted: false,
+        updatedAt: '2026-11-29T12:00:00.000Z',
+    };
+
+    it('emits notificationSettingsUpdated with the parsed frame', async () => {
+        const { client, socket } = await openClient();
+        const onSettings = vi.fn();
+        client.on('notificationSettingsUpdated', onSettings);
+
+        const frame = { type: 'notification-settings.updated', setting: SETTING };
+        socket.message(frame);
+
+        expect(onSettings).toHaveBeenCalledTimes(1);
+        expect(onSettings).toHaveBeenCalledWith(frame);
+    });
+
+    it('emits a reset (level null, muted false) and a server setting: a DELETE is a setting too', async () => {
+        const { client, socket } = await openClient();
+        const onSettings = vi.fn();
+        client.on('notificationSettingsUpdated', onSettings);
+
+        const reset = { type: 'notification-settings.updated', setting: { ...SETTING, level: null } };
+        const server = {
+            type: 'notification-settings.updated',
+            setting: { ...SETTING, scopeType: 'server', scopeId: 's1', level: 'none', muted: true },
+        };
+        socket.message(reset);
+        socket.message(server);
+
+        expect(onSettings.mock.calls).toEqual([[reset], [server]]);
+    });
+
+    // Each case breaks one thing the client needs: the scope to key it by, the server to drop it with,
+    // the time to order it by, or the two values the highlight rule reads.
+    it.each([
+        ['no setting', undefined],
+        ['a setting that is not an object', 'c1'],
+        ['an unknown scopeType', { ...SETTING, scopeType: 'role' }],
+        ['no scopeId', { ...SETTING, scopeId: undefined }],
+        ['no serverId', { ...SETTING, serverId: undefined }],
+        ['no updatedAt', { ...SETTING, updatedAt: undefined }],
+        ['a muted that is not a boolean', { ...SETTING, muted: 'yes' }],
+        ['a level it does not know', { ...SETTING, level: 'loud' }],
+        ['no level (null is the value that inherits, a missing one is not)', { ...SETTING, level: undefined }],
+    ])('ignores a notification-settings.updated with %s', async (_case, setting) => {
+        const { client, socket } = await openClient();
+        const onSettings = vi.fn();
+        client.on('notificationSettingsUpdated', onSettings);
+
+        expect(() => socket.message({ type: 'notification-settings.updated', setting })).not.toThrow();
+
+        expect(onSettings).not.toHaveBeenCalled();
+    });
+
     it('delivers an invalidate with a resource it does not know: filtering is the subscriber\'s job', async () => {
         const { client, socket } = await openClient();
         const onInvalidate = vi.fn();

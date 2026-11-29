@@ -1,4 +1,5 @@
 import type { MentionsDto } from '../messages/types';
+import type { NotificationSetting } from '../notificationSettings/types';
 import type {
     ErrorFrame,
     InvalidateFrame,
@@ -8,6 +9,7 @@ import type {
     MessageUpdatedFrame,
     MessageDeletedFrame,
     MessageReactionsFrame,
+    NotificationSettingsUpdatedFrame,
     ReadStateUpdatedFrame,
     ServerFrame,
     VoiceParticipantsUpdatedFrame,
@@ -78,6 +80,7 @@ export interface RealtimeEventMap {
     invalidate: (frame: InvalidateFrame) => void;
     voiceParticipants: (frame: VoiceParticipantsUpdatedFrame) => void;
     readStateUpdated: (frame: ReadStateUpdatedFrame) => void;
+    notificationSettingsUpdated: (frame: NotificationSettingsUpdatedFrame) => void;
     errorFrame: (frame: ErrorFrame) => void;
     terminated: (event: { code: number; reason: string }) => void;
 }
@@ -124,6 +127,26 @@ function mentionsOf(value: unknown): MentionsDto {
     return { userIds: [], roleIds: [], everyone: false };
 }
 
+const NOTIFICATION_LEVELS: readonly unknown[] = ['all', 'mentions', 'none'];
+
+/**
+ * Whether a frame's setting can be applied (SCRUM-78). The client keys it by scope, orders it by
+ * `updatedAt`, drops it with its server on leaving, and feeds `level` to the highlight rule, so a
+ * setting missing any of those, or with a level the rule does not know, is dropped instead.
+ */
+function isNotificationSetting(value: unknown): value is NotificationSetting {
+    const s = value as Partial<NotificationSetting> | null | undefined;
+    return (
+        !!s &&
+        (s.scopeType === 'server' || s.scopeType === 'channel') &&
+        typeof s.scopeId === 'string' &&
+        typeof s.serverId === 'string' &&
+        typeof s.updatedAt === 'string' &&
+        typeof s.muted === 'boolean' &&
+        (s.level === null || NOTIFICATION_LEVELS.includes(s.level))
+    );
+}
+
 function buildConnectionUrl(baseUrl: string, ticket: string): string {
     const separator = baseUrl.includes('?') ? '&' : '?';
     return `${baseUrl}${separator}ticket=${encodeURIComponent(ticket)}`;
@@ -160,6 +183,7 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
         invalidate: new Set(),
         voiceParticipants: new Set(),
         readStateUpdated: new Set(),
+        notificationSettingsUpdated: new Set(),
         errorFrame: new Set(),
         terminated: new Set(),
     };
@@ -283,6 +307,9 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
                 case 'read-state.updated':
                     // Without a list there is nothing to apply.
                     if (Array.isArray(frame.states)) emit('readStateUpdated', frame);
+                    break;
+                case 'notification-settings.updated':
+                    if (isNotificationSetting(frame.setting)) emit('notificationSettingsUpdated', frame);
                     break;
                 case 'error':
                     emit('errorFrame', frame);

@@ -20,6 +20,7 @@ const item = (overrides: Partial<ChannelUnread> = {}): ChannelUnread => ({
     lastReadAt: at(1),
     unread: true,
     mentionCount: 0,
+    notificationLevel: 'mentions',
     ...overrides,
 });
 
