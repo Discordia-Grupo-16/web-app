@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { authorView, useAuth, usePublicProfiles, useSearchMessages } from '@discordia/core';
-import { messagesService } from '@/shared/api';
+import { membersService, messagesService } from '@/shared/api';
 
 interface SearchPanelProps {
     serverId: string;
@@ -20,17 +20,24 @@ export const SearchPanel = ({ serverId, onClose }: SearchPanelProps) => {
     const { user } = useAuth();
     const [query, setQuery] = useState('');
     const [authorFilter, setAuthorFilter] = useState('');
+    const [memberIds, setMemberIds] = useState<string[]>([]);
     const { state, search, loadMore, clear } = useSearchMessages(serverId, messagesService);
 
-    const authorIds = useMemo(
-        () => [...new Set(state.results.map(r => r.authorId))].filter(id => id !== user?.id),
-        [state.results, user?.id],
+    useEffect(() => {
+        membersService.listMembers(serverId)
+            .then(list => setMemberIds(list.map(m => m.user_id)))
+            .catch(() => {});
+    }, [serverId]);
+
+    const profileIds = useMemo(
+        () => [...new Set([...memberIds, ...state.results.map(r => r.authorId)])].filter(id => id !== user?.id),
+        [memberIds, state.results, user?.id],
     );
-    const profiles = usePublicProfiles(authorIds);
+    const profiles = usePublicProfiles(profileIds);
 
     const handleSearch = () => {
-        if (!query.trim() && !authorFilter.trim()) return;
-        search(query.trim(), authorFilter.trim());
+        if (!query.trim() && !authorFilter) return;
+        search(query.trim(), authorFilter);
     };
 
     const handleClose = () => {
@@ -38,7 +45,7 @@ export const SearchPanel = ({ serverId, onClose }: SearchPanelProps) => {
         onClose();
     };
 
-    const hasSearched = state.activeQuery !== '' || state.activeAuthor !== '';
+    const hasSearched = state.activeQuery !== '' || state.activeAuthorId !== '';
 
     return (
         <div className="flex-1 min-h-0 flex flex-col">
@@ -78,17 +85,28 @@ export const SearchPanel = ({ serverId, onClose }: SearchPanelProps) => {
                     </button>
                 </div>
                 <div className="flex items-center gap-2 mt-2">
-                    <input
+                    <select
                         className="flex-1 px-3 py-1.5 rounded text-sm text-white outline-none"
                         style={{ backgroundColor: '#40444b' }}
-                        placeholder="Filtrar por autor…"
                         value={authorFilter}
                         onChange={e => setAuthorFilter(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') handleSearch(); }}
-                    />
+                    >
+                        <option value="">Cualquier autor</option>
+                        {user && (
+                            <option value={user.id}>Yo ({user.name})</option>
+                        )}
+                        {memberIds
+                            .filter(id => id !== user?.id)
+                            .map(id => (
+                                <option key={id} value={id}>
+                                    {profiles.get(id)?.name ?? id}
+                                </option>
+                            ))
+                        }
+                    </select>
                     <button
                         type="button"
-                        onClick={() => setAuthorFilter(user?.name ?? '')}
+                        onClick={() => setAuthorFilter(user?.id ?? '')}
                         className="shrink-0 px-2 py-1.5 rounded text-xs"
                         style={{ color: '#b9bbbe', backgroundColor: '#2f3136' }}
                         title="Solo mis mensajes"
@@ -109,7 +127,7 @@ export const SearchPanel = ({ serverId, onClose }: SearchPanelProps) => {
                 )}
                 {!state.loading && !state.error && !hasSearched && (
                     <p className="text-center py-8 text-sm" style={{ color: '#72767d' }}>
-                        Ingresá un texto o nombre de autor y presioná Buscar.
+                        Ingresá un texto o seleccioná un autor y presioná Buscar.
                     </p>
                 )}
                 {!state.loading && !state.error && hasSearched && state.results.length === 0 && (

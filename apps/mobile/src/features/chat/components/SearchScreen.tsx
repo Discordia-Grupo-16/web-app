@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authorView, useAuth, usePublicProfiles, useSearchMessages } from '@discordia/core';
-import { messagesService } from '@/shared/api';
+import { membersService, messagesService } from '@/shared/api';
 
 interface SearchScreenProps {
   serverId: string;
@@ -21,17 +21,25 @@ export const SearchScreen = ({ serverId, onClose }: SearchScreenProps) => {
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [authorFilter, setAuthorFilter] = useState('');
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [pickerVisible, setPickerVisible] = useState(false);
   const { state, search, loadMore, clear } = useSearchMessages(serverId, messagesService);
 
-  const authorIds = useMemo(
-    () => [...new Set(state.results.map(r => r.authorId))].filter(id => id !== user?.id),
-    [state.results, user?.id],
+  useEffect(() => {
+    membersService.listMembers(serverId)
+      .then(list => setMemberIds(list.map(m => m.user_id)))
+      .catch(() => {});
+  }, [serverId]);
+
+  const profileIds = useMemo(
+    () => [...new Set([...memberIds, ...state.results.map(r => r.authorId)])].filter(id => id !== user?.id),
+    [memberIds, state.results, user?.id],
   );
-  const profiles = usePublicProfiles(authorIds);
+  const profiles = usePublicProfiles(profileIds);
 
   const handleSearch = () => {
-    if (!query.trim() && !authorFilter.trim()) return;
-    search(query.trim(), authorFilter.trim());
+    if (!query.trim() && !authorFilter) return;
+    search(query.trim(), authorFilter);
   };
 
   const handleClose = () => {
@@ -39,7 +47,11 @@ export const SearchScreen = ({ serverId, onClose }: SearchScreenProps) => {
     onClose();
   };
 
-  const hasSearched = state.activeQuery !== '' || state.activeAuthor !== '';
+  const selectedName = authorFilter === user?.id
+    ? (user?.name ?? 'Yo')
+    : (authorFilter ? (profiles.get(authorFilter)?.name ?? authorFilter) : '');
+
+  const hasSearched = state.activeQuery !== '' || state.activeAuthorId !== '';
 
   return (
     <SafeAreaView className="flex-1 bg-[#36393f]" edges={['bottom']}>
@@ -66,24 +78,84 @@ export const SearchScreen = ({ serverId, onClose }: SearchScreenProps) => {
           </TouchableOpacity>
         </View>
         <View className="flex-row items-center gap-2 mt-2">
-          <TextInput
-            className="flex-1 bg-[#40444b] text-white rounded px-3 py-1.5 text-sm"
-            placeholder="Filtrar por autor…"
-            placeholderTextColor="#72767d"
-            value={authorFilter}
-            onChangeText={setAuthorFilter}
-            onSubmitEditing={handleSearch}
-            returnKeyType="search"
-          />
           <TouchableOpacity
-            onPress={() => setAuthorFilter(user?.name ?? '')}
-            className="px-2 py-1.5 rounded"
-            style={{ backgroundColor: '#2f3136' }}
+            onPress={() => setPickerVisible(true)}
+            className="flex-1 px-3 py-1.5 rounded flex-row items-center justify-between"
+            style={{ backgroundColor: '#40444b' }}
           >
-            <Text style={{ color: '#b9bbbe', fontSize: 12 }}>Solo mis mensajes</Text>
+            <Text style={{ color: authorFilter ? '#ffffff' : '#72767d', fontSize: 12 }}>
+              {authorFilter ? selectedName : 'Filtrar por autor…'}
+            </Text>
+            <Text style={{ color: '#72767d', fontSize: 10 }}>▼</Text>
           </TouchableOpacity>
+          {authorFilter !== '' && (
+            <TouchableOpacity
+              onPress={() => setAuthorFilter('')}
+              className="px-2 py-1.5 rounded"
+              style={{ backgroundColor: '#2f3136' }}
+            >
+              <Text style={{ color: '#b9bbbe', fontSize: 12 }}>✕</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
+
+      {/* Member picker modal */}
+      <Modal visible={pickerVisible} transparent animationType="slide">
+        <Pressable
+          className="flex-1"
+          style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+          onPress={() => setPickerVisible(false)}
+        >
+          <View
+            className="absolute bottom-0 left-0 right-0 rounded-t-2xl"
+            style={{ backgroundColor: '#2f3136', maxHeight: '60%' }}
+          >
+            <Pressable>
+              <View className="px-4 pt-4 pb-2 flex-row justify-between items-center">
+                <Text className="text-white font-bold text-base">Filtrar por autor</Text>
+                <TouchableOpacity onPress={() => setPickerVisible(false)}>
+                  <Text style={{ color: '#72767d' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView>
+                <TouchableOpacity
+                  className="px-4 py-3 flex-row items-center"
+                  style={{ backgroundColor: authorFilter === '' ? '#40444b' : 'transparent' }}
+                  onPress={() => { setAuthorFilter(''); setPickerVisible(false); }}
+                >
+                  <Text className="text-white text-sm">Cualquier autor</Text>
+                </TouchableOpacity>
+                {user && (
+                  <TouchableOpacity
+                    className="px-4 py-3 flex-row items-center"
+                    style={{ backgroundColor: authorFilter === user.id ? '#40444b' : 'transparent' }}
+                    onPress={() => { setAuthorFilter(user.id); setPickerVisible(false); }}
+                  >
+                    <Text className="text-white text-sm">{user.name} (yo)</Text>
+                  </TouchableOpacity>
+                )}
+                {memberIds
+                  .filter(id => id !== user?.id)
+                  .map(id => {
+                    const name = profiles.get(id)?.name ?? id;
+                    return (
+                      <TouchableOpacity
+                        key={id}
+                        className="px-4 py-3 flex-row items-center"
+                        style={{ backgroundColor: authorFilter === id ? '#40444b' : 'transparent' }}
+                        onPress={() => { setAuthorFilter(id); setPickerVisible(false); }}
+                      >
+                        <Text className="text-white text-sm">{name}</Text>
+                      </TouchableOpacity>
+                    );
+                  })
+                }
+              </ScrollView>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
 
       {state.loading ? (
         <View className="flex-1 items-center justify-center">
@@ -98,7 +170,7 @@ export const SearchScreen = ({ serverId, onClose }: SearchScreenProps) => {
       ) : !hasSearched ? (
         <View className="flex-1 items-center justify-center px-8">
           <Text className="text-sm text-center" style={{ color: '#72767d' }}>
-            Ingresá un texto o nombre de autor y presioná Buscar.
+            Ingresá un texto o filtrá por autor y presioná Buscar.
           </Text>
         </View>
       ) : state.results.length === 0 ? (
