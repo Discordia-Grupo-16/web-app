@@ -124,4 +124,25 @@ describe('la ruta del canal de voz (CA2 de SCRUM-51, Unirse a canal de voz de se
 
     expect(screen.getByText('pantalla del chat')).toBeTruthy();
   });
+
+  // Solo un canal de texto tiene mensajes de los que avisar: chat responde 400 a los otros (SCRUM-78).
+  it('un canal de texto pone la campana de sus notificaciones en el encabezado', async () => {
+    mockParams = { serverId: 'srv', channelId: 'c1', name: 'general', type: 'text' };
+
+    await render(<ChannelRoute />);
+
+    const options = mockNavigation.setOptions.mock.calls.map(([o]) => o).find(o => o.headerRight);
+    expect(options).toBeDefined();
+    await render(options.headerRight());
+    expect(screen.getByLabelText('Notificaciones del canal')).toBeTruthy();
+  });
+
+  it('un canal de voz no pone la campana', async () => {
+    jest.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | CONNECT));
+
+    await render(<ChannelRoute />);
+    await act(async () => {});
+
+    expect(mockNavigation.setOptions.mock.calls.some(([o]) => o.headerRight)).toBe(false);
+  });
 });

@@ -96,6 +96,17 @@ describe('ChannelRoute', () => {
         expect(await screen.findByText('chat de general')).toBeInTheDocument();
         expect(screen.queryByText(/voz de/)).not.toBeInTheDocument();
     });
+
+    // Only a text channel has messages to be notified of: chat answers 400 for the others (SCRUM-78).
+    it('offers the notifications of a text channel in its header, and not of a voice one', async () => {
+        renderAt('c1');
+        expect(await screen.findByRole('button', { name: 'Notificaciones del canal' })).toBeInTheDocument();
+        cleanup();
+
+        renderAt('c2');
+        await screen.findByText('voz de lobby en srv');
+        expect(screen.queryByRole('button', { name: 'Notificaciones del canal' })).not.toBeInTheDocument();
+    });
 });
 
 describe('ChannelRoute y SEND_MESSAGES', () => {

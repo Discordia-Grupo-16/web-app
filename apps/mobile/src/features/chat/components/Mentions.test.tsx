@@ -155,12 +155,24 @@ describe('MessageList with mentions (SCRUM-47)', () => {
 
 describe('UnreadMarks', () => {
   it('shows the count of mentions', async () => {
-    await render(<UnreadMarks mentionCount={7} what="el canal general" />);
+    await render(<UnreadMarks mentionCount={7} highlight what="el canal general" />);
     expect(screen.getByText('7')).toBeOnTheScreen();
   });
 
   it('shows 99+ from the cap of the server', async () => {
-    await render(<UnreadMarks mentionCount={100} what="el canal general" />);
+    await render(<UnreadMarks mentionCount={100} highlight what="el canal general" />);
     expect(screen.getByText('99+')).toBeOnTheScreen();
+  });
+
+  it('without mentions it is the white dot, or the red one when highlighted (level all, SCRUM-78)', async () => {
+    await render(<UnreadMarks mentionCount={0} highlight={false} what="el canal general" />);
+    expect(screen.getByTestId('unread-dot')).toBeOnTheScreen();
+    expect(screen.queryByTestId('highlight-dot')).toBeNull();
+  });
+
+  it('highlighted without mentions is the red dot, without a count', async () => {
+    await render(<UnreadMarks mentionCount={0} highlight what="el canal general" />);
+    expect(screen.getByLabelText('Mensajes nuevos en el canal general')).toBeOnTheScreen();
+    expect(screen.queryByTestId('unread-dot')).toBeNull();
   });
 });

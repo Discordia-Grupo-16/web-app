@@ -11,6 +11,7 @@ import {
     useMarkChannelRead,
 } from '@discordia/core';
 import { ChatPanel } from '@/features/chat';
+import { ChannelNotificationButton } from '@/features/notifications';
 import { useMembers } from '@/features/members';
 import { useRoles } from '@/features/roles';
 import { useCurrentServer } from '@/features/servers';
@@ -61,6 +62,12 @@ export const ChannelRoute = () => {
                         </p>
                     )}
                 </div>
+                {/* Only text channels have messages to be notified of (chat answers 400 for the others). */}
+                {!isVoice && (
+                    <div className="ml-auto">
+                        <ChannelNotificationButton channelId={channel.id} serverId={channel.server_id} channelName={channel.name} />
+                    </div>
+                )}
             </div>
 
             {isVoice ? (
