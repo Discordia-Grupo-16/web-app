@@ -65,7 +65,7 @@ export const ChatScreen = ({ channelId, channelName, canSendMessages, canManageM
           channelName={channelName}
           status={status}
           maxLength={maxLength}
-          onSend={(content) => send(content, user?.name ?? '')}
+          onSend={(content) => send(content)}
           rejected={rejected}
           onRejectedHandled={clearRejected}
           canSendMessages={canSendMessages}
