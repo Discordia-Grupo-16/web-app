@@ -14,7 +14,10 @@ interface NotificationSettingsProviderProps {
     children: ReactNode;
 }
 
-/** Goes inside the realtime provider, like `UnreadProvider`: it listens to the frames of the settings. */
+/**
+ * Goes inside the realtime provider and inside `UnreadProvider`: it listens to the frames of the
+ * settings, and asks for the unread state again after the user saves one.
+ */
 export const NotificationSettingsProvider = ({ service, logger, children }: NotificationSettingsProviderProps) => {
     const { user } = useAuth();
     const value = useNotificationSettingsController({ service, userId: user?.id ?? null, logger });

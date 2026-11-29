@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InvalidateFrame, NotificationSetting, NotificationSettingsUpdatedFrame } from '@discordia/api';
 import { RealtimeContext, type RealtimeContextValue } from '../chat/realtimeContext';
+import { UnreadContext } from '../unread/unreadContext';
 import { ACCESS_RELOAD_GROUP_MS } from '../unread/useUnreadController';
 import { NotificationSettingsContext, type NotificationSettingsContextValue } from './notificationSettingsContext';
 import { choiceOf } from './settingsStore';
@@ -86,11 +87,13 @@ describe('useNotificationSettingsController', () => {
         deleteChannelNotificationSetting: ReturnType<typeof vi.fn>;
     };
     const logger = { error: vi.fn() };
+    const reloadUnread = vi.fn();
 
     beforeEach(() => {
         vi.useFakeTimers();
         realtime = createFakeRealtime();
         logger.error.mockClear();
+        reloadUnread.mockClear();
         service = {
             listNotificationSettings: vi.fn(async () => [server()]),
             putServerNotificationSetting: vi.fn(async (serverId: string, req: { level: null; muted: boolean }) =>
@@ -108,8 +111,11 @@ describe('useNotificationSettingsController', () => {
         vi.useRealTimers();
     });
 
+    const unread = { state: { byChannel: {} }, setActiveChannel: vi.fn(), markAllRead: vi.fn(), reload: reloadUnread };
     const wrapper = ({ children }: { children: ReactNode }) => (
-        <RealtimeContext.Provider value={realtime.value}>{children}</RealtimeContext.Provider>
+        <RealtimeContext.Provider value={realtime.value}>
+            <UnreadContext.Provider value={unread}>{children}</UnreadContext.Provider>
+        </RealtimeContext.Provider>
     );
 
     const asService = () => service as unknown as NotificationSettingsControllerOptions['service'];
@@ -281,6 +287,20 @@ describe('useNotificationSettingsController', () => {
             expect(hook.result.current.pending).toEqual({});
         });
 
+        // The frame would also ask for it, but it is lost if chat fails to publish it.
+        it('a save or a reset that went through asks for the unread state again, and a failed one does not', async () => {
+            const hook = await setup();
+
+            await act(() => hook.result.current.setServer('s1', { level: 'none', muted: false }));
+            expect(reloadUnread).toHaveBeenCalledTimes(1);
+            await act(() => hook.result.current.resetChannel('c7'));
+            expect(reloadUnread).toHaveBeenCalledTimes(2);
+
+            service.putChannelNotificationSetting.mockRejectedValueOnce(new Error('down'));
+            await expect(act(() => hook.result.current.setChannel('c1', { level: 'all', muted: false }))).rejects.toThrow();
+            expect(reloadUnread).toHaveBeenCalledTimes(2);
+        });
+
         it('setChannel sends the PUT of the channel, level null included, and applies the answer', async () => {
             const hook = await setup();
 
@@ -345,6 +365,7 @@ describe('useNotificationSettingsController', () => {
             });
 
             expect(hook.result.current.state.byScope).toEqual({});
+            expect(reloadUnread).not.toHaveBeenCalled();
         });
     });
 

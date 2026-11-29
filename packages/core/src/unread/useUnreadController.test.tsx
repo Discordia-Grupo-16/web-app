@@ -262,6 +262,19 @@ describe('useUnreadController', () => {
             expect(service.getUnread).toHaveBeenCalledTimes(3);
         });
 
+        it('reload asks again, grouped with the other reasons to', async () => {
+            const hook = await setup();
+
+            act(() => hook.result.current.reload?.());
+            await waitForReload();
+            expect(service.getUnread).toHaveBeenCalledTimes(2);
+
+            act(() => hook.result.current.reload?.());
+            realtime.settingChanged();
+            await waitForReload();
+            expect(service.getUnread).toHaveBeenCalledTimes(3);
+        });
+
         it('does not load again for a channel whose level it knows, nor for a message of the user', async () => {
             await setup();
 

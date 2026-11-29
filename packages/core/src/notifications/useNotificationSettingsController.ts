@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSta
 import type { NotificationScope, NotificationSetting, NotificationSettingsService } from '@discordia/api';
 import { RealtimeContext } from '../chat/realtimeContext';
 import type { Logger } from '../chat/useRealtimeController';
+import { UnreadContext } from '../unread/unreadContext';
 import { ACCESS_RELOAD_GROUP_MS, ACCESS_RESOURCES } from '../unread/useUnreadController';
 import type { NotificationSettingsContextValue } from './notificationSettingsContext';
 import {
@@ -41,6 +42,7 @@ export const useNotificationSettingsController = ({
     const subscribeSettings = realtime?.onNotificationSettingsUpdated;
     const subscribeReconnects = realtime?.onReconnect;
     const subscribeInvalidates = realtime?.onInvalidate;
+    const reloadUnread = useContext(UnreadContext)?.reload;
 
     const [state, dispatch] = useReducer(notificationSettingsReducer, initialNotificationSettingsState);
     const [pending, setPending] = useState<Record<string, true>>({});
@@ -50,9 +52,13 @@ export const useNotificationSettingsController = ({
     const inFlight = useRef(new Map<string, Promise<void>>());
     const loadSeq = useRef(0);
     const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const reloadUnreadRef = useRef(reloadUnread);
     useEffect(() => {
         stateRef.current = state;
     }, [state]);
+    useEffect(() => {
+        reloadUnreadRef.current = reloadUnread;
+    }, [reloadUnread]);
     useEffect(() => {
         userRef.current = userId;
     }, [userId]);
@@ -124,7 +130,12 @@ export const useNotificationSettingsController = ({
             try {
                 const setting = await send();
                 // An answer that arrives after the session ended belongs to no one.
-                if (setting && userRef.current === owner) dispatch({ type: 'updated', setting });
+                if (userRef.current !== owner) return;
+                if (setting) dispatch({ type: 'updated', setting });
+                // The levels of the channels changed, and the frame that would say so can be lost if
+                // chat fails to publish it. Asking here too costs nothing: the frame usually arrives
+                // within the same grouping window, and both become one request.
+                reloadUnreadRef.current?.();
             } finally {
                 inFlight.current.delete(key);
                 setPending((p) => {

@@ -226,5 +226,8 @@ export const useUnreadController = ({ service, userId, logger }: UnreadControlle
         dispatch({ type: 'readStateUpdated', states: changed });
     }, [service]);
 
-    return useMemo(() => ({ state, setActiveChannel, markAllRead }), [state, setActiveChannel, markAllRead]);
+    return useMemo(
+        () => ({ state, setActiveChannel, markAllRead, reload: scheduleReload }),
+        [state, setActiveChannel, markAllRead, scheduleReload],
+    );
 };
