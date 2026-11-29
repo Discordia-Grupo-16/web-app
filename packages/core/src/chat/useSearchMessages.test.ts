@@ -14,7 +14,7 @@ const idle = {
     loadingMore: false,
     loadMoreError: false,
     activeQuery: '',
-    activeAuthor: '',
+    activeAuthorId: '',
 };
 
 const msg = (id: string): MessageDto => ({
@@ -41,17 +41,17 @@ describe('useSearchMessages', () => {
         expect(result.current.state).toEqual(idle);
     });
 
-    it('sets loading and activeQuery/activeAuthor while searching', async () => {
+    it('sets loading and activeQuery/activeAuthorId while searching', async () => {
         let resolveSearch!: (v: { data: MessageDto[]; hasMore: boolean }) => void;
         const service = fakeService({
             searchMessages: vi.fn(() => new Promise(r => { resolveSearch = r; })),
         });
         const { result } = renderHook(() => useSearchMessages(SERVER, service));
 
-        act(() => { result.current.search('hola', 'frank'); });
+        act(() => { result.current.search('hola', 'user-uuid-123'); });
         expect(result.current.state.loading).toBe(true);
         expect(result.current.state.activeQuery).toBe('hola');
-        expect(result.current.state.activeAuthor).toBe('frank');
+        expect(result.current.state.activeAuthorId).toBe('user-uuid-123');
 
         await act(async () => { resolveSearch({ data: [], hasMore: false }); });
         expect(result.current.state.loading).toBe(false);
@@ -71,24 +71,24 @@ describe('useSearchMessages', () => {
         expect(result.current.state.error).toBe(false);
     });
 
-    it('passes q and author to the service', async () => {
+    it('passes q and authorId to the service', async () => {
         const service = fakeService();
         const { result } = renderHook(() => useSearchMessages(SERVER, service));
 
-        await act(async () => { await result.current.search('hola', 'frank'); });
+        await act(async () => { await result.current.search('hola', 'user-uuid-123'); });
 
-        expect(service.searchMessages).toHaveBeenCalledWith(SERVER, { q: 'hola', author: 'frank' });
+        expect(service.searchMessages).toHaveBeenCalledWith(SERVER, { q: 'hola', authorId: 'user-uuid-123' });
     });
 
-    it('passes undefined for empty q or author strings', async () => {
+    it('passes undefined for empty q or authorId strings', async () => {
         const service = fakeService();
         const { result } = renderHook(() => useSearchMessages(SERVER, service));
 
-        await act(async () => { await result.current.search('', 'frank'); });
-        expect(service.searchMessages).toHaveBeenCalledWith(SERVER, { q: undefined, author: 'frank' });
+        await act(async () => { await result.current.search('', 'user-uuid-123'); });
+        expect(service.searchMessages).toHaveBeenCalledWith(SERVER, { q: undefined, authorId: 'user-uuid-123' });
 
         await act(async () => { await result.current.search('hola', ''); });
-        expect(service.searchMessages).toHaveBeenCalledWith(SERVER, { q: 'hola', author: undefined });
+        expect(service.searchMessages).toHaveBeenCalledWith(SERVER, { q: 'hola', authorId: undefined });
     });
 
     it('sets error on service failure', async () => {
@@ -118,6 +118,7 @@ describe('useSearchMessages', () => {
         await act(async () => { await result.current.search('second'); });
         expect(result.current.state.results).toEqual([msg('2')]);
         expect(result.current.state.activeQuery).toBe('second');
+        expect(result.current.state.activeAuthorId).toBe('');
     });
 
     describe('loadMore', () => {
@@ -131,12 +132,12 @@ describe('useSearchMessages', () => {
             });
             const { result } = renderHook(() => useSearchMessages(SERVER, service));
 
-            await act(async () => { await result.current.search('hola', 'frank'); });
+            await act(async () => { await result.current.search('hola', 'user-uuid-123'); });
             await act(async () => { await result.current.loadMore(); });
 
             expect(service.searchMessages).toHaveBeenNthCalledWith(2, SERVER, {
                 q: 'hola',
-                author: 'frank',
+                authorId: 'user-uuid-123',
                 before: '2',
             });
             expect(result.current.state.results).toEqual([...page1, ...page2]);

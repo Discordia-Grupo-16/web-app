@@ -3,7 +3,7 @@ import type { MessageDto } from './types';
 
 export interface SearchMessagesParams {
     q?: string;
-    author?: string;
+    authorId?: string;
     limit?: number;
     before?: string;
 }

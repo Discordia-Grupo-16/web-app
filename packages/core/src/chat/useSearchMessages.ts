@@ -14,7 +14,7 @@ export interface SearchMessagesState {
     loadMoreError: boolean;
     /** The query that produced the current results, or empty if not searched yet. */
     activeQuery: string;
-    activeAuthor: string;
+    activeAuthorId: string;
 }
 
 const idle: SearchMessagesState = {
@@ -25,7 +25,7 @@ const idle: SearchMessagesState = {
     loadingMore: false,
     loadMoreError: false,
     activeQuery: '',
-    activeAuthor: '',
+    activeAuthorId: '',
 };
 
 export function useSearchMessages(serverId: string, service: SearchMessagesService) {
@@ -36,13 +36,13 @@ export function useSearchMessages(serverId: string, service: SearchMessagesServi
     const hasMoreRef = useRef(false);
     const loadingMoreRef = useRef(false);
 
-    const search = useCallback(async (q: string, author = '') => {
-        setState({ ...idle, loading: true, activeQuery: q, activeAuthor: author });
+    const search = useCallback(async (q: string, authorId = '') => {
+        setState({ ...idle, loading: true, activeQuery: q, activeAuthorId: authorId });
         lastIdRef.current = undefined;
         hasMoreRef.current = false;
         loadingMoreRef.current = false;
         try {
-            const res = await service.searchMessages(serverId, { q: q || undefined, author: author || undefined });
+            const res = await service.searchMessages(serverId, { q: q || undefined, authorId: authorId || undefined });
             lastIdRef.current = res.data.at(-1)?.messageId;
             hasMoreRef.current = res.hasMore;
             setState(s => ({ ...s, loading: false, results: res.data, hasMore: res.hasMore }));
@@ -58,7 +58,7 @@ export function useSearchMessages(serverId: string, service: SearchMessagesServi
         try {
             const res = await service.searchMessages(serverId, {
                 q: state.activeQuery || undefined,
-                author: state.activeAuthor || undefined,
+                authorId: state.activeAuthorId || undefined,
                 before: lastIdRef.current,
             });
             lastIdRef.current = res.data.at(-1)?.messageId ?? lastIdRef.current;
@@ -74,7 +74,7 @@ export function useSearchMessages(serverId: string, service: SearchMessagesServi
             loadingMoreRef.current = false;
             setState(s => ({ ...s, loadingMore: false, loadMoreError: true }));
         }
-    }, [serverId, service, state.activeQuery, state.activeAuthor]);
+    }, [serverId, service, state.activeQuery, state.activeAuthorId]);
 
     const clear = useCallback(() => {
         setState(idle);
