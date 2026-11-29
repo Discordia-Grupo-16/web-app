@@ -77,8 +77,9 @@ export const MessageComposer = ({
     try {
       const attachment = await onAttach();
       if (attachment) setAttachments((prev) => [...prev, attachment]);
-    } catch {
-      setError('No se pudo subir el archivo. Intentá de nuevo.');
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail;
+      setError(detail ?? 'No se pudo subir el archivo. Intentá de nuevo.');
     } finally {
       setUploading(false);
     }
@@ -156,7 +157,7 @@ export const MessageComposer = ({
             style={{ opacity: canSendMessages && !uploading ? 1 : 0.4 }}
             onPress={() => void handleAttach()}
             disabled={!canSendMessages || uploading}
-            accessibilityLabel="Adjuntar imagen"
+            accessibilityLabel="Adjuntar archivo"
           >
             <Text className="text-[#99aab5]" style={{ fontSize: 18 }}>📎</Text>
           </TouchableOpacity>
