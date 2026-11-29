@@ -5,6 +5,7 @@ import type {
     InvalidateFrame,
     MentionFrame,
     MessageCreatedFrame,
+    NotificationSettingsUpdatedFrame,
     ReadStateUpdatedFrame,
     VoiceParticipantsUpdatedFrame,
 } from '@discordia/api';
@@ -78,6 +79,11 @@ export interface RealtimeContextValue {
      * indicators. Returns the unsubscribe function.
      */
     onMention: (handler: (frame: MentionFrame) => void) => () => void;
+    /**
+     * Subscribes to the changes of the user's notification settings, made in this or another session
+     * (SCRUM-77, SCRUM-78). Returns the unsubscribe function.
+     */
+    onNotificationSettingsUpdated: (handler: (frame: NotificationSettingsUpdatedFrame) => void) => () => void;
     /**
      * Subscribes to the socket coming back after it had been open before: a reconnection, or the
      * app returning from the background. Notices that went by in the meantime are lost (the bus has

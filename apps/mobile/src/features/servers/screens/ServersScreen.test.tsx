@@ -30,6 +30,7 @@ const entry = (serverId: string, overrides: Partial<ChannelUnreadEntry> = {}): C
   lastReadAt: null,
   unread: true,
   mentionCount: 0,
+  notificationLevel: 'mentions',
   ...overrides,
 });
 

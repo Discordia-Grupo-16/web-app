@@ -1,20 +1,8 @@
 import { useContext, useEffect } from 'react';
 import { UnreadContext, type UnreadContextValue } from './unreadContext';
-import {
-    channelMentionCount,
-    hasAnyUnread,
-    isChannelUnread,
-    isServerUnread,
-    serverMentionCount,
-} from './unreadStore';
+import { channelIndicator, hasAnyUnread, serverIndicator, type UnreadIndicator } from './unreadStore';
 
-export interface UnreadIndicator {
-    unread: boolean;
-    /** Unread messages that mention the user (SCRUM-47); for a server, the sum of its channels. */
-    mentionCount: number;
-}
-
-const NONE: UnreadIndicator = { unread: false, mentionCount: 0 };
+const NONE: UnreadIndicator = { unread: false, mentionCount: 0, highlight: false };
 
 // Without a provider the hooks read as "nothing unread" instead of throwing, like `useServerEvents`
 // does without realtime: a screen does not break because the indicators are not mounted.
@@ -22,14 +10,14 @@ const NONE: UnreadIndicator = { unread: false, mentionCount: 0 };
 export const useChannelUnread = (channelId: string): UnreadIndicator => {
     const context = useContext(UnreadContext);
     if (!context) return NONE;
-    return { unread: isChannelUnread(context.state, channelId), mentionCount: channelMentionCount(context.state, channelId) };
+    return channelIndicator(context.state, channelId);
 };
 
-/** A server is unread when any of its channels is. */
+/** A server is unread when any of its channels is, and highlighted when any of its channels is. */
 export const useServerUnread = (serverId: string): UnreadIndicator => {
     const context = useContext(UnreadContext);
     if (!context) return NONE;
-    return { unread: isServerUnread(context.state, serverId), mentionCount: serverMentionCount(context.state, serverId) };
+    return serverIndicator(context.state, serverId);
 };
 
 /** Whether anything at all is unread, and the action that clears it. */

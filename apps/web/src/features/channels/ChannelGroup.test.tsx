@@ -24,6 +24,7 @@ const entry = (overrides: Partial<ChannelUnreadEntry> = {}): ChannelUnreadEntry 
     lastReadAt: null,
     unread: false,
     mentionCount: 0,
+    notificationLevel: 'mentions',
     ...overrides,
 });
 

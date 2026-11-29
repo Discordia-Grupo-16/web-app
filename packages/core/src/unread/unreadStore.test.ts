@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChannelUnread, MentionFrame, MessageCreatedFrame, ReadState } from '@discordia/api';
 import {
+    channelIndicator,
     channelMentionCount,
     comparePositions,
     hasAnyUnread,
@@ -8,6 +9,7 @@ import {
     isChannelUnread,
     isServerUnread,
     MAX_MENTION_COUNT,
+    serverIndicator,
     serverMentionCount,
     unreadReducer,
     type UnreadState,
@@ -391,5 +393,93 @@ describe('selectors', () => {
 
     it('reset forgets everything', () => {
         expect(unreadReducer(state, { type: 'reset' })).toBe(initialUnreadState);
+    });
+});
+
+describe('notification level (SCRUM-78)', () => {
+    it('keeps the level of each channel from the answer', () => {
+        const state = loaded(item({ notificationLevel: 'all' }), item({ channelId: 'c2', notificationLevel: 'none' }));
+
+        expect(state.byChannel.c1.notificationLevel).toBe('all');
+        expect(state.byChannel.c2.notificationLevel).toBe('none');
+    });
+
+    it('takes the level of a new answer even when the local messages are newer: no event carries one', () => {
+        const before = onMessage(loaded(item({ notificationLevel: 'mentions' })), created(5));
+
+        const after = unreadReducer(before, { type: 'loaded', items: [item({ notificationLevel: 'none' })] });
+
+        expect(after.byChannel.c1.lastMessageId).toBe('m5');
+        expect(after.byChannel.c1.notificationLevel).toBe('none');
+    });
+
+    it('keeps the level through messages, mentions and reads', () => {
+        let state = loaded(item({ notificationLevel: 'all', unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) }));
+        state = onMention(onMessage(state, created(3)), mention(4));
+        state = onRead(state, read(4));
+
+        expect(state.byChannel.c1.notificationLevel).toBe('all');
+    });
+
+    it('leaves the level unknown for a channel that got its first message after the load', () => {
+        const state = onMention(onMessage(initialUnreadState, created(3, { channelId: 'new' })), mention(4, { channelId: 'new' }));
+
+        expect(state.byChannel.new.notificationLevel).toBeUndefined();
+        expect(channelIndicator(state, 'new')).toEqual({ unread: true, mentionCount: 0, highlight: false });
+    });
+});
+
+describe('indicators (SCRUM-77 and SCRUM-78)', () => {
+    const channel = (overrides: Partial<ChannelUnread>) => channelIndicator(loaded(item(overrides)), 'c1');
+
+    it('mentions, the default: only a mention highlights, and a plain message is the dot', () => {
+        expect(channel({ notificationLevel: 'mentions', mentionCount: 2 })).toEqual({ unread: true, mentionCount: 2, highlight: true });
+        expect(channel({ notificationLevel: 'mentions' })).toEqual({ unread: true, mentionCount: 0, highlight: false });
+    });
+
+    it('all: any unread message highlights, with the number when there are mentions', () => {
+        expect(channel({ notificationLevel: 'all' })).toEqual({ unread: true, mentionCount: 0, highlight: true });
+        expect(channel({ notificationLevel: 'all', mentionCount: 1 })).toEqual({ unread: true, mentionCount: 1, highlight: true });
+    });
+
+    it('none (or muted): never highlights nor shows the number, but still counts as unread (CA1 of 77)', () => {
+        expect(channel({ notificationLevel: 'none', mentionCount: 5 })).toEqual({ unread: true, mentionCount: 0, highlight: false });
+    });
+
+    it('a read channel shows nothing at any level', () => {
+        for (const notificationLevel of ['all', 'mentions', 'none'] as const) {
+            expect(channel({ notificationLevel, unread: false, mentionCount: 3 })).toEqual({
+                unread: false,
+                mentionCount: 0,
+                highlight: false,
+            });
+        }
+    });
+
+    it('a channel the client does not know shows nothing', () => {
+        expect(channelIndicator(initialUnreadState, 'unknown')).toEqual({ unread: false, mentionCount: 0, highlight: false });
+    });
+
+    it('a server adds the numbers of its channels that are not in none, and is highlighted if one of them is', () => {
+        const state = loaded(
+            item({ channelId: 'a', notificationLevel: 'mentions', mentionCount: 2 }),
+            item({ channelId: 'b', notificationLevel: 'none', mentionCount: 4 }),
+            item({ channelId: 'c', notificationLevel: 'all', mentionCount: 1 }),
+            item({ channelId: 'd', serverId: 's2', notificationLevel: 'all', mentionCount: 8 }),
+        );
+
+        expect(serverIndicator(state, 's1')).toEqual({ unread: true, mentionCount: 3, highlight: true });
+    });
+
+    // CA2 of SCRUM-77: chat resolves every channel of a muted server to none.
+    it('a muted server is still unread, without the number or the highlight', () => {
+        const state = loaded(
+            item({ channelId: 'a', notificationLevel: 'none', mentionCount: 2 }),
+            item({ channelId: 'b', notificationLevel: 'none' }),
+            item({ channelId: 'c', notificationLevel: 'none', unread: false }),
+        );
+
+        expect(serverIndicator(state, 's1')).toEqual({ unread: true, mentionCount: 0, highlight: false });
+        expect(serverIndicator(state, 'unknown')).toEqual({ unread: false, mentionCount: 0, highlight: false });
     });
 });
