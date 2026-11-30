@@ -45,3 +45,29 @@ export interface AdminServerListQuery {
     limit?: number;
     offset?: number;
 }
+
+export type IncidentType = 'degraded' | 'maintenance' | 'outage' | 'info';
+export type IncidentService = 'identity' | 'community' | 'chat' | 'api-gateway';
+
+export interface Incident {
+    id: string;
+    title: string;
+    description: string;
+    affected_services: IncidentService[];
+    type: IncidentType;
+    created_at: string;
+    resolved: boolean;
+    resolved_at: string | null;
+}
+
+export interface IncidentListResponse {
+    data: Incident[];
+    meta: PaginationMeta;
+}
+
+export interface CreateIncidentRequest {
+    title: string;
+    description: string;
+    affected_services: IncidentService[];
+    type: IncidentType;
+}

@@ -1,7 +1,7 @@
 import type { AxiosInstance } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
-import { createAdminServerService, createAdminUserService } from './service';
-import type { AdminServerListResponse, AdminUser, AdminUserListResponse } from './types';
+import { createAdminServerService, createAdminUserService, createIncidentService, createPublicIncidentService } from './service';
+import type { AdminServerListResponse, AdminUser, AdminUserListResponse, CreateIncidentRequest, Incident, IncidentListResponse } from './types';
 
 const page: AdminUserListResponse = {
     data: [
@@ -32,6 +32,63 @@ const serverPage: AdminServerListResponse = {
     ],
     meta: { total: 1, limit: 20, offset: 0 },
 };
+
+const incident: Incident = {
+    id: 'i1', title: 'API degraded', description: 'Elevated latency', affected_services: ['api-gateway'],
+    type: 'degraded', created_at: '2026-11-30T10:00:00Z', resolved: false, resolved_at: null,
+};
+const incidentPage: IncidentListResponse = { data: [incident], meta: { total: 1, limit: 20, offset: 0 } };
+
+const setupIncidents = () => {
+    const apiClient = {
+        get: vi.fn(async () => ({ data: incidentPage })),
+        post: vi.fn(async () => ({ data: { data: incident } })),
+        delete: vi.fn(async () => ({ data: { data: { ...incident, resolved: true } } })),
+    };
+    return { apiClient, admin: createIncidentService(apiClient as unknown as AxiosInstance), public: createPublicIncidentService(apiClient as unknown as AxiosInstance) };
+};
+
+describe('createIncidentService', () => {
+    it('lists incidents with pagination and abort signal and returns data with metadata', async () => {
+        const { apiClient, admin } = setupIncidents();
+        const { signal } = new AbortController();
+
+        await expect(admin.listIncidents({ limit: 20, offset: 40 }, signal)).resolves.toEqual(incidentPage);
+        expect(apiClient.get).toHaveBeenCalledWith('/api/v1/incidents/admin', { params: { limit: 20, offset: 40 }, signal });
+    });
+
+    it('creates an incident and unwraps the response', async () => {
+        const { apiClient, admin } = setupIncidents();
+        const body: CreateIncidentRequest = { title: 'API degraded', description: 'Elevated latency', affected_services: ['api-gateway'], type: 'degraded' };
+
+        await expect(admin.createIncident(body)).resolves.toEqual(incident);
+        expect(apiClient.post).toHaveBeenCalledWith('/api/v1/incidents', body);
+    });
+
+    it('resolves an incident by deleting it and unwraps the response', async () => {
+        const { apiClient, admin } = setupIncidents();
+
+        await expect(admin.resolveIncident('i1')).resolves.toEqual({ ...incident, resolved: true });
+        expect(apiClient.delete).toHaveBeenCalledWith('/api/v1/incidents/i1');
+    });
+
+    it('passes request failures through', async () => {
+        const { apiClient, admin } = setupIncidents();
+        apiClient.post.mockRejectedValueOnce(new Error('request failed'));
+
+        await expect(admin.createIncident({ title: 'x', description: 'y', type: 'info', affected_services: [] })).rejects.toThrow('request failed');
+    });
+});
+
+describe('createPublicIncidentService', () => {
+    it('lists open incidents with pagination and abort signal', async () => {
+        const { apiClient, public: service } = setupIncidents();
+        const { signal } = new AbortController();
+
+        await expect(service.listOpenIncidents({ limit: 2, offset: 4 }, signal)).resolves.toEqual(incidentPage);
+        expect(apiClient.get).toHaveBeenCalledWith('/api/v1/incidents', { params: { limit: 2, offset: 4 }, signal });
+    });
+});
 
 const setup = () => {
     const apiClient = {
