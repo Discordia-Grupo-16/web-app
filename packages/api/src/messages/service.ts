@@ -5,6 +5,18 @@ import type { MessageAttachment, MessageDto, MessageReactionsDto } from './types
 const reactionUrl = (channelId: string, messageId: string, emoji: string): string =>
     `/api/v1/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`;
 
+export interface SearchMessagesParams {
+    q?: string;
+    authorId?: string;
+    limit?: number;
+    before?: string;
+}
+
+export interface SearchMessagesResult {
+    data: MessageDto[];
+    hasMore: boolean;
+}
+
 export const createMessagesService = (apiClient: AxiosInstance) => ({
     /**
      * Sube un archivo adjunto a través de community y devuelve la URL permanente en Cloudinary.
@@ -32,6 +44,16 @@ export const createMessagesService = (apiClient: AxiosInstance) => ({
      */
     deleteMessage: (channelId: string, messageId: string): Promise<void> =>
         apiClient.delete(`/api/v1/channels/${channelId}/messages/${messageId}`).then(() => undefined),
+
+    /**
+     * Busca mensajes en los canales de texto del servidor a los que el usuario tiene acceso.
+     * Requiere al menos `q` o `authorId`. Resultados más recientes primero.
+     * Pagina con `before` (messageId cursor) y `limit` (máx 100, default 50).
+     */
+    searchMessages: (serverId: string, params: SearchMessagesParams): Promise<SearchMessagesResult> =>
+        apiClient
+            .get<SearchMessagesResult>(`/api/v1/servers/${serverId}/messages/search`, { params })
+            .then(r => r.data),
 
     /**
      * Adds the user's reaction with that emoji (SCRUM-49). Idempotent: if it was already there, the
