@@ -28,6 +28,7 @@ export type * from './roles/types';
 
 export * from './members/service';
 export type * from './members/types';
+export * from './banned-words/service';
 
 export * from './invitations/service';
 export type * from './invitations/types';
