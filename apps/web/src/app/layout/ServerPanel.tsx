@@ -26,6 +26,7 @@ import {
     type RoleDeletionActor,
     type VoiceParticipant,
 } from '@discordia/core';
+import { BannedWordsModal } from '@/features/servers/BannedWordsModal';
 import { voiceService } from '@/shared/api';
 import { ChannelList } from '@/features/channels';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
@@ -77,6 +78,7 @@ export const ServerPanel = () => {
     const { server, loading: loadingServer, updateChannels, updateCategories, updateServer } = useCurrentServer();
     const navigate = useNavigate();
     const [showSettings, setShowSettings] = useState(false);
+    const [showBannedWords, setShowBannedWords] = useState(false);
     const {
         roles,
         loading: loadingRoles,
@@ -204,6 +206,17 @@ export const ServerPanel = () => {
                         {canInvite && <InviteButton serverId={serverId} />}
                         {canManageServer && (
                             <button
+                                onClick={() => setShowBannedWords(true)}
+                                title="Palabras baneadas"
+                                aria-label="Administrar palabras baneadas"
+                                className="transition-colors"
+                                style={{ color: '#99aab5', cursor: 'pointer' }}
+                            >
+                                🚫
+                            </button>
+                        )}
+                        {canManageServer && (
+                            <button
                                 onClick={() => setShowSettings(true)}
                                 title="Configuración del servidor"
                                 className="transition-colors"
@@ -220,6 +233,13 @@ export const ServerPanel = () => {
                     server={server}
                     onClose={() => setShowSettings(false)}
                     onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
+                />
+            )}
+            {showBannedWords && serverId && (
+                <BannedWordsModal
+                    key={serverId}
+                    serverId={serverId}
+                    onClose={() => setShowBannedWords(false)}
                 />
             )}
 

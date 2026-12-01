@@ -1,6 +1,7 @@
 import {
     createApiClient,
     createAuthService,
+    createBannedWordsService,
     createCategoriesService,
     createChannelsService,
     createInvitationsService,
@@ -35,6 +36,7 @@ export const channelsService = createChannelsService(api);
 export const categoriesService = createCategoriesService(api);
 export const rolesService = createRolesService(api);
 export const membersService = createMembersService(api);
+export const bannedWordsService = createBannedWordsService(api);
 export const invitationsService = createInvitationsService(api);
 export const voiceService = createVoiceService(api);
 export const readStatesService = createReadStatesService(api);
