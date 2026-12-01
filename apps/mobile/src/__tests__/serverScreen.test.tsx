@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { OwnershipTransfer, Server, ServerMember } from '@discordia/api';
-import { ADMINISTRATOR, CREATE_INVITE, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
-import { membersService, ownershipSource, serversService } from '@/shared/api';
+import { ADMINISTRATOR, CREATE_INVITE, MANAGE_SERVER, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
+import { bannedWordsService, membersService, ownershipSource, serversService } from '@/shared/api';
 import ServerScreen from '@/app/(app)/server/[serverId]/index';
 
 const ME = 'me';
@@ -20,6 +20,7 @@ jest.mock('expo-router', () => ({
 jest.mock('@/shared/hooks/useFocusedPolling', () => ({ useFocusedPolling: () => undefined }));
 jest.mock('@/shared/api', () => ({
   serversService: { getServer: jest.fn(), leaveServer: jest.fn() },
+  bannedWordsService: { list: jest.fn(), ban: jest.fn(), unban: jest.fn() },
   membersService: { listMembers: jest.fn(), listBans: jest.fn(), kickMember: jest.fn(), banMember: jest.fn() },
   ownershipSource: {
     getServerTransfer: jest.fn(),
@@ -173,5 +174,25 @@ describe('la pantalla del servidor: invitar (Generar invitación)', () => {
     await renderScreen(VIEW_CHANNEL, 'owner');
 
     expect(screen.queryByText('Gestionar invitaciones')).not.toBeOnTheScreen();
+  });
+});
+
+describe('la pantalla del servidor: palabras baneadas', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(ownershipSource.getServerTransfer).mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+  });
+
+  it('solo ofrece gestionarlas a quien tiene MANAGE_SERVER', async () => {
+    await renderScreen(VIEW_CHANNEL | MANAGE_SERVER, 'owner');
+
+    expect(screen.getByLabelText('Administrar palabras baneadas')).toBeOnTheScreen();
+  });
+
+  it('no ofrece gestionarlas sin MANAGE_SERVER', async () => {
+    await renderScreen(VIEW_CHANNEL, 'owner');
+
+    expect(screen.queryByLabelText('Administrar palabras baneadas')).not.toBeOnTheScreen();
+    expect(bannedWordsService.list).not.toHaveBeenCalled();
   });
 });
