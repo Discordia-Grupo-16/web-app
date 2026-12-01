@@ -33,7 +33,7 @@ import { InvitationsSection } from '@/features/invitations';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { RolesSection, useRoles } from '@/features/roles';
-import { EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
+import { BannedWordsModal, EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
 import { ownershipSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
@@ -77,6 +77,7 @@ export default function ServerScreen() {
   const { server, loading: loadingServer, updateChannels, updateCategories, updateServer, setLeaving } = useServerDetails(serverId);
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
+  const [showBannedWords, setShowBannedWords] = useState(false);
   const {
     roles,
     loading: loadingRoles,
@@ -169,7 +170,7 @@ export default function ServerScreen() {
   const canManageChannels = hasPermission(permissions, MANAGE_CHANNELS);
   const canManageRoles = hasPermission(permissions, MANAGE_ROLES);
 
-const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+  const canManageServer = hasPermission(permissions, MANAGE_SERVER);
 
     const pending = transfer.view.kind === 'pending';
     const renderMemberActions = isOwner
@@ -283,12 +284,24 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           />
         )}
           {canManageServer && (
-            <TouchableOpacity
-              onPress={() => setShowSettings(true)}
-              className="bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da] mt-2"
-            >
-              <Text className="text-[#7289da] font-bold">⚙ Configuración del servidor</Text>
-            </TouchableOpacity>
+            <View className="mt-2 flex-row gap-3">
+              <TouchableOpacity
+                onPress={() => setShowBannedWords(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Administrar palabras baneadas"
+                className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+              >
+                <Text className="text-[#7289da] font-bold">🚫 Palabras baneadas</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setShowSettings(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Configuración del servidor"
+                className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+              >
+                <Text className="text-[#7289da] font-bold">⚙ Configuración</Text>
+              </TouchableOpacity>
+            </View>
           )}
         </ScrollView>
         {showSettings && (
@@ -296,6 +309,12 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             server={server}
             onClose={() => setShowSettings(false)}
             onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
+          />
+        )}
+        {showBannedWords && (
+          <BannedWordsModal
+            serverId={server.id}
+            onClose={() => setShowBannedWords(false)}
           />
         )}
         {proposingTo && (
