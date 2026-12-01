@@ -1,4 +1,5 @@
 import { useAuth, useChannelMessages } from '@discordia/core';
+import { messagesService } from '@/shared/api';
 import { ConnectionBanner } from './ConnectionBanner';
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
@@ -65,7 +66,8 @@ export const ChatPanel = ({
                 channelName={channelName}
                 status={status}
                 maxLength={maxLength}
-                onSend={(content) => send(content)}
+                onSend={send}
+                onUpload={messagesService.uploadAttachment}
                 rejected={rejected}
                 onRejectedHandled={clearRejected}
                 canSendMessages={canSendMessages}
