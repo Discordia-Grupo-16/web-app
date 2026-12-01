@@ -26,6 +26,8 @@ const msg = (id: string): MessageDto => ({
     createdAt: '2024-01-01T00:00:00Z',
     editedAt: null,
     clientMessageId: `client-${id}`,
+    reactions: [],
+    reactionsVersion: 0,
 });
 
 function fakeService(overrides: { searchMessages?: Mock } = {}): SearchMessagesService {
