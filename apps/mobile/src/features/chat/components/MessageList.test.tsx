@@ -30,6 +30,7 @@ const renderList = async (
     onStartEdit?: (messageId: string) => void;
     canManageMessages?: boolean;
     onDelete?: (messageId: string) => Promise<void>;
+    onReportMessage?: (message: ChatMessage) => void;
   } = {},
 ) => {
   const source: PublicProfileSource = {
@@ -62,6 +63,7 @@ const renderList = async (
         onDelete={edit.onDelete ?? jest.fn(async () => {})}
         canAddReactions={false}
         onReact={jest.fn(async () => {})}
+        onReportMessage={edit.onReportMessage}
       />
     </PublicProfilesProvider>,
   );
@@ -301,5 +303,50 @@ describe('MessageList deleting', () => {
     await rerender(tree(false, onDelete));
     await user.longPress(screen.getByText('texto theirs'));
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('MessageList reports', () => {
+  beforeEach(() => jest.restoreAllMocks());
+
+  const alertSpy = () => jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const lastButtons = (spy: jest.SpyInstance) =>
+    spy.mock.calls[spy.mock.calls.length - 1][2] as { text: string; onPress?: () => void }[];
+
+  it('offers "Reportar" on someone else\'s message and hands the message over', async () => {
+    const spy = alertSpy();
+    const onReportMessage = jest.fn();
+    const theirs = message('theirs', 'milton');
+    const { user } = await renderList([theirs], { milton }, undefined, { onReportMessage });
+
+    await user.longPress(await screen.findByText('texto theirs'));
+
+    expect(lastButtons(spy).map((b) => b.text)).toEqual(['Reportar', 'Cancelar']);
+    lastButtons(spy).find((b) => b.text === 'Reportar')?.onPress?.();
+    expect(onReportMessage).toHaveBeenCalledWith(theirs);
+  });
+
+  it('never offers "Reportar" on an own message, so the menu keeps three buttons at most', async () => {
+    const spy = alertSpy();
+    const { user } = await renderList([message('mine', 'me')], {}, undefined, {
+      canManageMessages: true,
+      onReportMessage: jest.fn(),
+    });
+
+    await user.longPress(await screen.findByText('texto mine'));
+
+    expect(lastButtons(spy).map((b) => b.text)).toEqual(['Editar', 'Eliminar', 'Cancelar']);
+  });
+
+  it('a moderator gets "Eliminar" and "Reportar" on someone else\'s message', async () => {
+    const spy = alertSpy();
+    const { user } = await renderList([message('theirs', 'milton')], { milton }, undefined, {
+      canManageMessages: true,
+      onReportMessage: jest.fn(),
+    });
+
+    await user.longPress(await screen.findByText('texto theirs'));
+
+    expect(lastButtons(spy).map((b) => b.text)).toEqual(['Eliminar', 'Reportar', 'Cancelar']);
   });
 });

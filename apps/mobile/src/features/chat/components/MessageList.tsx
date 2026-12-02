@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import type { User } from '@discordia/api';
 import type { ChatMessage, PendingMessage } from '@discordia/core';
 import {
+  REPORT_TEXTS,
   authorView,
   deleteErrorText,
   ERROR_TEXTS,
@@ -43,6 +44,8 @@ interface MessageListProps {
   canAddReactions: boolean;
   /** Adds (`reacted: true`) or takes back a reaction. Rejects with the HTTP error if the server refuses. */
   onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
+  /** Opens the report sheet for someone else's message. Without it, no menu offers "Reportar". */
+  onReportMessage?: (message: ChatMessage) => void;
 }
 
 // There is no tooltip on mobile: the correlationId (for searching the logs) is shown on long-press.
@@ -62,13 +65,16 @@ const confirmDelete = (onDelete: () => Promise<void>) =>
     },
   ]);
 
-// The long-press menu of a message: only the actions the user can take on it.
-const showMessageMenu = (actions: { onEdit?: () => void; onDelete?: () => Promise<void> }) =>
+// The long-press menu of a message: only the actions the user can take on it. Android shows three
+// buttons at most: an own message has at most "Editar", "Eliminar" and "Cancelar", and someone
+// else's at most "Eliminar", "Reportar" and "Cancelar", because "Reportar" is never on an own one.
+const showMessageMenu = (actions: { onEdit?: () => void; onDelete?: () => Promise<void>; onReport?: () => void }) =>
   Alert.alert('Mensaje', undefined, [
     ...(actions.onEdit ? [{ text: 'Editar', onPress: actions.onEdit }] : []),
     ...(actions.onDelete
       ? [{ text: 'Eliminar', style: 'destructive' as const, onPress: () => confirmDelete(actions.onDelete!) }]
       : []),
+    ...(actions.onReport ? [{ text: REPORT_TEXTS.action, onPress: actions.onReport }] : []),
     { text: 'Cancelar', style: 'cancel' as const },
   ]);
 
@@ -98,6 +104,7 @@ export const MessageList = ({
   onDelete,
   canAddReactions,
   onReact,
+  onReportMessage,
 }: MessageListProps) => {
   const listRef = useRef<FlatList<ListItem>>(null);
   // One picker for the whole list, for the message it was opened on.
@@ -202,6 +209,8 @@ export const MessageList = ({
             // The own message can always be deleted, even without SEND_MESSAGES.
             const canDelete = isOwn || canManageMessages;
             const messageId = item.message.messageId;
+            const message = item.message;
+            const canReport = !isOwn && currentUser !== null && onReportMessage !== undefined;
             return (
               <MessageItem
                 authorId={authorId}
@@ -211,11 +220,12 @@ export const MessageList = ({
                 createdAt={item.message.createdAt}
                 editedAt={item.message.editedAt}
                 onLongPress={
-                  canEdit || canDelete
+                  canEdit || canDelete || canReport
                     ? () =>
                         showMessageMenu({
                           onEdit: canEdit ? () => onStartEdit(messageId) : undefined,
                           onDelete: canDelete ? () => onDelete(messageId) : undefined,
+                          onReport: canReport ? () => onReportMessage(message) : undefined,
                         })
                     : undefined
                 }

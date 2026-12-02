@@ -1,2 +1,2 @@
 export { RealtimeProvider } from './RealtimeProvider';
-export { ChannelScreen } from './screens/ChannelScreen';
+export { ChannelScreen, type MessageReportContext } from './screens/ChannelScreen';

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, ActivityIndicator, Alert, Pressable, Text } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { ADD_REACTIONS, NONE, MANAGE_MESSAGES, SEND_MESSAGES, hasPermission, useMarkChannelRead } from '@discordia/core';
+import { ADD_REACTIONS, NONE, MANAGE_MESSAGES, SEND_MESSAGES, hasPermission, useMarkChannelRead, type ChatMessage } from '@discordia/core';
 import { serversService } from '@/shared/api';
 import { isGoneError } from '@discordia/api';
 import { ChatScreen } from '../components/ChatScreen';
@@ -9,7 +9,19 @@ import { SearchScreen } from '../components/SearchScreen';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 import { useScreenVisible } from '@/shared/hooks/useScreenVisible';
 
-export function ChannelScreen() {
+/** What the route needs to report a message: the server's name and a way to read it again. */
+export interface MessageReportContext {
+  serverName: string;
+  /** A report refused with 403: the caller lost the server or the channel. */
+  onAccessLost: () => void;
+}
+
+interface ChannelScreenProps {
+  /** Opens the report sheet for someone else's message. A feature does not import another one. */
+  onReportMessage?: (message: ChatMessage, context: MessageReportContext) => void;
+}
+
+export function ChannelScreen({ onReportMessage }: ChannelScreenProps = {}) {
   const { serverId, channelId, name } = useLocalSearchParams<{ serverId: string; channelId: string; name?: string }>();
   const navigation = useNavigation();
   const router = useRouter();
@@ -18,6 +30,7 @@ export function ChannelScreen() {
   // then blocks itself looks broken, and the web does not do that either.
   const [permissions, setPermissions] = useState<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [serverName, setServerName] = useState('');
   const goneRef = useRef(false);
 
   useEffect(() => {
@@ -47,6 +60,7 @@ export function ChannelScreen() {
         const channel = server.channels.find((ch) => ch.id === channelId);
         if (!channel) throw new Error('channel not found');
         setChannelName(channel.name);
+        setServerName(server.name);
         setPermissions(server.my_permissions ?? NONE);
       })
       .catch(() => {
@@ -128,6 +142,9 @@ export function ChannelScreen() {
       canSendMessages={hasPermission(permissions, SEND_MESSAGES)}
       canManageMessages={hasPermission(permissions, MANAGE_MESSAGES)}
       canAddReactions={hasPermission(permissions, ADD_REACTIONS)}
+      onReportMessage={
+        onReportMessage ? (message) => onReportMessage(message, { serverName, onAccessLost: refresh }) : undefined
+      }
     />
   );
 }

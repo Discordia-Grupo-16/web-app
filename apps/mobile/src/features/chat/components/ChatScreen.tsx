@@ -6,7 +6,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import type { MessageAttachment } from '@discordia/api';
-import { useAuth, useChannelMessages } from '@discordia/core';
+import { useAuth, useChannelMessages, type ChatMessage } from '@discordia/core';
 import { api } from '@/shared/api';
 import { ConnectionBanner } from './ConnectionBanner';
 import { MessageComposer } from './MessageComposer';
@@ -20,6 +20,8 @@ interface ChatScreenProps {
   canManageMessages: boolean;
   /** ADD_REACTIONS, resolved by `community`. The backend checks it too: this only shows the option. */
   canAddReactions: boolean;
+  /** Opens the report sheet for someone else's message: the route owns the sheet. */
+  onReportMessage?: (message: ChatMessage) => void;
 }
 
 export const ChatScreen = ({
@@ -28,6 +30,7 @@ export const ChatScreen = ({
   canSendMessages,
   canManageMessages,
   canAddReactions,
+  onReportMessage,
 }: ChatScreenProps) => {
   const { user } = useAuth();
   const headerHeight = useHeaderHeight();
@@ -128,6 +131,7 @@ export const ChatScreen = ({
           onDelete={deleteMessage}
           canAddReactions={canAddReactions}
           onReact={setReaction}
+          onReportMessage={onReportMessage}
         />
         <MessageComposer
           // Keyed by the message: starting or leaving an edit gives the composer a fresh state.
