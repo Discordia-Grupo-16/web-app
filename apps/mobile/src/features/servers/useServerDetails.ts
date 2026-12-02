@@ -105,5 +105,7 @@ export const useServerDetails = (serverId: string | undefined) => {
     goneRef.current = leaving;
   }, []);
 
-  return { server, loading, updateChannels, updateCategories, updateServer, setLeaving };
+  // `reload` reads the server again now: a report refused with 403 means the caller lost it or its
+  // channel, and this runs the flows that already exist for that.
+  return { server, loading, updateChannels, updateCategories, updateServer, setLeaving, reload: refresh };
 };

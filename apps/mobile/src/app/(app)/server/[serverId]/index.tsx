@@ -10,9 +10,11 @@ import {
   MANAGE_CHANNELS,
   MANAGE_ROLES,
   MANAGE_SERVER,
+  MODERATE_MEMBERS,
   NONE,
   OWNERSHIP_TEXTS,
   PERMISSION_COPY,
+  REPORT_TEXTS,
   UNAVAILABLE_USER_NAME,
   VIEW_CHANNEL,
   hasPermission,
@@ -20,6 +22,7 @@ import {
   useAuth,
   useOutgoingOwnershipTransfer,
   usePublicProfiles,
+  useReportSummary,
   useVoice,
   useServerVoiceRoster,
   useVoiceCallParticipants,
@@ -32,11 +35,13 @@ import { ChannelSection } from '@/features/channels';
 import { InvitationsSection } from '@/features/invitations';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
+import { ReportSheet, ReportsSection } from '@/features/reports';
 import { RolesSection, useRoles } from '@/features/roles';
 import { EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
-import { ownershipSource } from '@/shared/api';
+import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
+import { newClientId } from '@/shared/ids/newClientId';
 
 const NO_PARTICIPANTS: VoiceParticipant[] = [];
 
@@ -71,10 +76,42 @@ function ProposeDialog({ toUserId, serverName, transfer, onClose }: ProposeDialo
   );
 }
 
+interface UserReportSheetProps {
+  serverId: string;
+  userId: string;
+  serverName: string;
+  onClose: () => void;
+  onAccessLost: () => void;
+}
+
+// Mounted only while reporting, so the member's profile is asked for only then.
+function UserReportSheet({ serverId, userId, serverName, onClose, onAccessLost }: UserReportSheetProps) {
+  const profile = usePublicProfiles([userId]).get(userId);
+  return (
+    <ReportSheet
+      source={reportSource}
+      target={{ type: 'user', serverId, userId }}
+      targetName={profile?.name ?? UNAVAILABLE_USER_NAME}
+      serverName={serverName}
+      newClientReportId={newClientId}
+      onClose={onClose}
+      onAccessLost={onAccessLost}
+    />
+  );
+}
+
 export default function ServerScreen() {
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const { user } = useAuth();
-  const { server, loading: loadingServer, updateChannels, updateCategories, updateServer, setLeaving } = useServerDetails(serverId);
+  const {
+    server,
+    loading: loadingServer,
+    updateChannels,
+    updateCategories,
+    updateServer,
+    setLeaving,
+    reload: reloadServer,
+  } = useServerDetails(serverId);
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
   const {
@@ -108,6 +145,14 @@ export default function ServerScreen() {
   });
   useLiveRefresh({ resources: ['ownershipTransfers'], serverId, refresh: transfer.reload });
   const [proposingTo, setProposingTo] = useState<string | null>(null);
+  const [reportingUser, setReportingUser] = useState<string | null>(null);
+
+  // Moderators see the reports and their counter (MODERATE_MEMBERS, which ADMINISTRATOR and the
+  // owner include). Without it the hook asks for nothing and nothing is drawn. Up here because a
+  // hook cannot go after the early return.
+  const canModerate = hasPermission(server?.my_permissions ?? NONE, MODERATE_MEMBERS);
+  const reportSummary = useReportSummary({ source: reportSource, serverId, enabled: canModerate });
+  useLiveRefresh({ resources: ['reports'], serverId, refresh: reportSummary.reload });
   const scrollRef = useRef<ScrollView>(null);
   const membersY = useRef(0);
 
@@ -172,9 +217,19 @@ export default function ServerScreen() {
 const canManageServer = hasPermission(permissions, MANAGE_SERVER);
 
     const pending = transfer.view.kind === 'pending';
-    const renderMemberActions = isOwner
-      ? (member: ServerMember) =>
-          member.user_id === user?.id ? null : (
+    // Anyone can report another member; only the owner transfers the server.
+    const renderMemberActions = (member: ServerMember) =>
+      member.user_id === user?.id ? null : (
+        <>
+          <TouchableOpacity
+            onPress={() => setReportingUser(member.user_id)}
+            accessibilityLabel={REPORT_TEXTS.action}
+            className="pl-3 justify-center"
+            style={{ minHeight: 44, minWidth: 44, alignItems: 'center' }}
+          >
+            <Text className="text-[#faa61a] text-base">⚑</Text>
+          </TouchableOpacity>
+          {isOwner && (
             <TouchableOpacity
               onPress={() => setProposingTo(member.user_id)}
               disabled={pending}
@@ -185,8 +240,9 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             >
               <Text className="text-[#7289da] text-xs">Transferir ›</Text>
             </TouchableOpacity>
-          )
-      : undefined;
+          )}
+        </>
+      );
 
     return (
       <SafeAreaView className="flex-1 bg-[#23272a]" edges={['bottom']}>
@@ -259,6 +315,12 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             }}
           />
         </View>
+        {canModerate && (
+          <ReportsSection
+            pendingGroups={reportSummary.pendingGroups}
+            onOpen={() => router.push({ pathname: '/server/[serverId]/reports', params: { serverId: server.id } })}
+          />
+        )}
         {/* Not part of the spinner above: the bans only start loading once the server says
             the caller has the bit, and showing the spinner a second time would blink the
             screen. The section waits on its own instead. */}
@@ -296,6 +358,15 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             server={server}
             onClose={() => setShowSettings(false)}
             onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
+          />
+        )}
+        {reportingUser && (
+          <UserReportSheet
+            serverId={server.id}
+            userId={reportingUser}
+            serverName={server.name}
+            onClose={() => setReportingUser(null)}
+            onAccessLost={reloadServer}
           />
         )}
         {proposingTo && (
