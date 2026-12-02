@@ -10,10 +10,10 @@ export const REPORT_TEXTS = {
     reportUserLabel: (name: string) => `Reportar a ${name}`,
     titleMessage: 'Reportar mensaje',
     titleUser: (name: string) => `Reportar a ${name}`,
-    noticeMessage: (serverName: string, authorName: string) =>
-        `Los moderadores de ${serverName} van a ver el mensaje, tu motivo y que lo reportaste vos. ${authorName} no se entera.`,
-    noticeUser: (serverName: string, userName: string) =>
-        `Los moderadores de ${serverName} van a ver tu motivo y que lo reportaste vos. ${userName} no se entera.`,
+    // It does not promise the reported one won't find out: if they are a moderator, they see it too.
+    noticeMessage: (serverName: string) =>
+        `Los moderadores de ${serverName} van a ver el mensaje, tu motivo y que lo reportaste vos.`,
+    noticeUser: (serverName: string) => `Los moderadores de ${serverName} van a ver tu motivo y que lo reportaste vos.`,
     checking: 'Cargando...',
     reasonLabel: 'Motivo',
     reasonPlaceholder: 'Contales a los moderadores qué pasó',
