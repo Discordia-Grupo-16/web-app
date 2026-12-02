@@ -45,6 +45,8 @@ interface MessageListProps {
     canAddReactions: boolean;
     /** Adds (`reacted: true`) or takes back a reaction. Rejects with the HTTP error if the server refuses. */
     onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
+    /** Opens the report dialog for someone else's message. Without it, no message offers "Reportar". */
+    onReportMessage?: (message: ChatMessage) => void;
 }
 
 const STICK_TO_BOTTOM_PX = 100;
@@ -74,6 +76,7 @@ export const MessageList = ({
     onDelete,
     canAddReactions,
     onReact,
+    onReportMessage,
 }: MessageListProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const nearBottomRef = useRef(true);
@@ -240,6 +243,11 @@ export const MessageList = ({
                                 canAddReactions={canAddReactions}
                                 onReact={(emoji, reacted) => void react(message.messageId, emoji, reacted)}
                                 reactionError={reactionError?.messageId === message.messageId ? reactionError.text : null}
+                                onReport={
+                                    onReportMessage && currentUser !== null && !isOwn(message)
+                                        ? () => onReportMessage(message)
+                                        : undefined
+                                }
                                 onSelectAuthor={() => openProfile(message.authorId)}
                             />
                         );

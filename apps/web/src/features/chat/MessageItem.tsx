@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import type { MessageAttachment } from '@discordia/api';
-import type { ReactionChip } from '@discordia/core';
+import { REPORT_TEXTS, type ReactionChip } from '@discordia/core';
 import { MessageEditor } from './MessageEditor';
 import { ReactionBar } from './ReactionBar';
 import { ReactionPicker } from './ReactionPicker';
@@ -40,6 +40,8 @@ interface MessageItemProps {
     /** The user may delete this message: it is theirs, or they have MANAGE_MESSAGES. */
     canDelete?: boolean;
     onRequestDelete?: () => void;
+    /** Opens the report dialog. Only given for someone else's confirmed message. */
+    onReport?: () => void;
     /** Why the last delete of this message failed. */
     deleteError?: string | null;
     /** The reactions of the message (SCRUM-49), already summarised for the user. */
@@ -92,6 +94,7 @@ export const MessageItem = ({
     onCancelEdit,
     canDelete = false,
     onRequestDelete,
+    onReport,
     deleteError = null,
     reactions = NO_REACTIONS,
     canAddReactions = false,
@@ -164,7 +167,7 @@ export const MessageItem = ({
                     {createdAt && (
                         <span className="text-xs" style={{ color: '#72767d' }}>{formatTime(createdAt)}</span>
                     )}
-                    {!editing && (canPick || (canEdit && onStartEdit) || (canDelete && onRequestDelete)) && (
+                    {!editing && (canPick || (canEdit && onStartEdit) || (canDelete && onRequestDelete) || onReport) && (
                         <span className="ml-auto flex gap-3">
                             {canPick && <ReactionPicker mine={mineEmojis} onPick={onReact} />}
                             {canEdit && onStartEdit && (
@@ -187,6 +190,17 @@ export const MessageItem = ({
                                     style={{ color: '#ed4245' }}
                                 >
                                     Eliminar
+                                </button>
+                            )}
+                            {onReport && (
+                                <button
+                                    type="button"
+                                    onClick={onReport}
+                                    aria-label={REPORT_TEXTS.reportMessageLabel}
+                                    className="text-xs font-semibold opacity-0 group-hover:opacity-100 focus:opacity-100 hover:underline"
+                                    style={{ color: '#faa61a' }}
+                                >
+                                    {REPORT_TEXTS.action}
                                 </button>
                             )}
                         </span>
