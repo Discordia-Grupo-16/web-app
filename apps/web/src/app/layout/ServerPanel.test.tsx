@@ -10,6 +10,7 @@ import {
     MANAGE_CHANNELS,
     MANAGE_ROLES,
     MANAGE_SERVER,
+    MODERATE_MEMBERS,
     PERMISSION_COPY,
     PublicProfilesProvider,
     SEND_MESSAGES,
@@ -17,13 +18,21 @@ import {
 } from '@discordia/core';
 import type { OwnershipTransfer, Role, Server, ServerBan, ServerMember } from '@discordia/api';
 import { CurrentServerProvider } from '@/features/servers';
-import { membersService, ownershipSource, rolesService, serversService } from '@/shared/api';
+import { membersService, ownershipSource, reportSource, rolesService, serversService } from '@/shared/api';
 import { ServerPanel } from './ServerPanel';
 
 const OWNER = 'owner';
 const ME = 'me';
 
 vi.mock('@/shared/api', () => ({
+    reportSource: {
+        hasPendingReport: vi.fn(async () => false),
+        createReport: vi.fn(),
+        listReportGroups: vi.fn(),
+        getPendingGroupCount: vi.fn(async () => 0),
+        reviewReportGroup: vi.fn(),
+        getReportSnapshots: vi.fn(async () => []),
+    },
     ownershipSource: {
         getServerTransfer: vi.fn(),
         proposeTransfer: vi.fn(),
@@ -384,5 +393,40 @@ describe('ServerPanel: eliminar un rol', () => {
         await user.click(screen.getAllByRole('button', { name: 'Cerrar' }).at(-1)!);
 
         expect(await screen.findByText('Inicio')).toBeInTheDocument();
+    });
+});
+
+describe('ServerPanel: reportes', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('MODERATE_MEMBERS muestra la sección de reportes y el contador junto al nombre', async () => {
+        vi.mocked(reportSource.getPendingGroupCount).mockResolvedValue(2);
+
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
+
+        const link = await screen.findByRole('link', { name: /Pendientes/ });
+        expect(link).toHaveAttribute('href', '/servers/srv/reports');
+        expect(await screen.findAllByLabelText('2 reportes pendientes')).toHaveLength(2);
+        expect(reportSource.getPendingGroupCount).toHaveBeenCalledWith('srv');
+    });
+
+    it('sin MODERATE_MEMBERS no hay sección ni contador, y no se pide nada', async () => {
+        await renderPanel(VIEW_CHANNEL);
+
+        expect(screen.queryByRole('link', { name: /Pendientes/ })).not.toBeInTheDocument();
+        expect(reportSource.getPendingGroupCount).not.toHaveBeenCalled();
+    });
+
+    it('cualquier miembro puede reportar a otro, pero no a sí mismo', async () => {
+        await renderPanel(VIEW_CHANNEL, OWNER, [MILTON, OWNER_AS_MEMBER]);
+
+        const flags = await screen.findAllByRole('button', { name: 'Reportar' });
+        expect(flags).toHaveLength(1);
+        await userEvent.setup().click(flags[0]);
+
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        expect(reportSource.hasPendingReport).toHaveBeenCalledWith('srv', 'user', 'milton');
     });
 });

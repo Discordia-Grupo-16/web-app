@@ -1,20 +1,67 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Hash, Search, Volume2 } from 'lucide-react';
-import { ADD_REACTIONS, MANAGE_MESSAGES, NONE, SEND_MESSAGES, canJoinVoice, hasPermission, useMarkChannelRead } from '@discordia/core';
+import {
+    ADD_REACTIONS,
+    MANAGE_MESSAGES,
+    NONE,
+    SEND_MESSAGES,
+    UNAVAILABLE_USER_NAME,
+    canJoinVoice,
+    hasPermission,
+    useMarkChannelRead,
+    usePublicProfiles,
+    type ChatMessage,
+} from '@discordia/core';
 import { ChatPanel, SearchPanel } from '@/features/chat';
+import { ReportDialog } from '@/features/reports';
 import { useCurrentServer } from '@/features/servers';
 import { VoiceChannelPanel } from '@/features/voice';
+import { reportSource } from '@/shared/api';
+import { newClientId } from '@/shared/ids/newClientId';
 import { useTabVisible } from '@/shared/hooks/useTabVisible';
+
+interface MessageReportDialogProps {
+    message: ChatMessage;
+    serverName: string;
+    onClose: () => void;
+    onAccessLost: () => void;
+}
+
+// Mounted only while reporting, so the author's profile is asked for only then.
+const MessageReportDialog = ({ message, serverName, onClose, onAccessLost }: MessageReportDialogProps) => {
+    const profile = usePublicProfiles([message.authorId]).get(message.authorId);
+    return (
+        <ReportDialog
+            source={reportSource}
+            target={{
+                type: 'message',
+                serverId: message.serverId,
+                channelId: message.channelId,
+                messageId: message.messageId,
+                authorId: message.authorId,
+                content: message.content,
+                createdAt: message.createdAt,
+                editedAt: message.editedAt ?? null,
+            }}
+            targetName={profile?.name ?? UNAVAILABLE_USER_NAME}
+            serverName={serverName}
+            newClientReportId={newClientId}
+            onClose={onClose}
+            onAccessLost={onAccessLost}
+        />
+    );
+};
 
 // The channel screen: the header, and the chat or the voice panel depending on the channel type.
 export const ChannelRoute = () => {
     const { channelId } = useParams();
     const [searchOpen, setSearchOpen] = useState(false);
+    const [reporting, setReporting] = useState<ChatMessage | null>(null);
     // The whole server and not just the channel: `my_permissions` comes with it, and it is what
     // decides whether the composer is usable. It is the one the side panel already loaded, so a
     // change in permissions costs a single request and reaches both at once.
-    const { server } = useCurrentServer();
+    const { server, reload: reloadServer } = useCurrentServer();
 
     const channel = server?.channels.find(c => c.id === channelId) ?? null;
 
@@ -79,6 +126,15 @@ export const ChannelRoute = () => {
                     canSendMessages={hasPermission(server?.my_permissions ?? NONE, SEND_MESSAGES)}
                     canManageMessages={hasPermission(server?.my_permissions ?? NONE, MANAGE_MESSAGES)}
                     canAddReactions={hasPermission(server?.my_permissions ?? NONE, ADD_REACTIONS)}
+                    onReportMessage={setReporting}
+                />
+            )}
+            {reporting && (
+                <MessageReportDialog
+                    message={reporting}
+                    serverName={server?.name ?? ''}
+                    onClose={() => setReporting(null)}
+                    onAccessLost={reloadServer}
                 />
             )}
         </div>

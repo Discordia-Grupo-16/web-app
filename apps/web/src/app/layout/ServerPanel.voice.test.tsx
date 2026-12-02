@@ -16,6 +16,14 @@ import { useCurrentServer } from '@/features/servers';
 import { ServerPanel } from './ServerPanel';
 
 vi.mock('@/shared/api', () => ({
+    reportSource: {
+        hasPendingReport: vi.fn(async () => false),
+        createReport: vi.fn(),
+        listReportGroups: vi.fn(),
+        getPendingGroupCount: vi.fn(async () => 0),
+        reviewReportGroup: vi.fn(),
+        getReportSnapshots: vi.fn(async () => []),
+    },
     channelsService: {},
     ownershipSource: {},
     voiceService: { getServerVoiceParticipants: vi.fn() },
