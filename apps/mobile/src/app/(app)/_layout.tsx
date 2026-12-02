@@ -64,6 +64,7 @@ export default function AppLayout() {
               <Stack.Screen name="invite/[code]" options={{ title: 'Invitación' }} />
               <Stack.Screen name="server/[serverId]/index" options={{ title: '' }} />
               <Stack.Screen name="server/[serverId]/channel/[channelId]" options={{ title: '' }} />
+              <Stack.Screen name="server/[serverId]/reports" options={{ title: 'Reportes' }} />
             </Stack>
             <VoiceBar />
           </View>
