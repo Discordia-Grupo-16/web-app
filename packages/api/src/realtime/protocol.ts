@@ -84,7 +84,9 @@ export type InvalidateResource =
     | 'bans'
     | 'roles'
     | 'profile'
-    | 'ownershipTransfers';
+    | 'ownershipTransfers'
+    // The pending reports of a server and their counter. Only its moderators get it (ADR-0020).
+    | 'reports';
 
 /**
  * Something the client has loaded went stale. It carries no data: the client asks again over HTTP,

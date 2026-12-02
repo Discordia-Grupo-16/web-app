@@ -108,7 +108,7 @@ export const PERMISSION_HINT: Record<PermissionName, string> = {
     ADD_REACTIONS: 'Reaccionar a los mensajes con emojis.',
     MENTION_EVERYONE: 'Usar @everyone y mencionar roles para avisarles a muchos a la vez.',
     ATTACH_FILES: 'Subir imágenes y archivos en los mensajes.',
-    MODERATE_MEMBERS: 'Silenciar temporalmente a miembros y editar las palabras prohibidas.',
+    MODERATE_MEMBERS: 'Silenciar temporalmente a miembros, editar las palabras prohibidas y ver y revisar los reportes.',
     VIEW_AUDIT_LOG: 'Ver quién expulsó, baneó o silenció a quién, y cuándo.',
 };
 
