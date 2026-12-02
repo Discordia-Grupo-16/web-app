@@ -7,9 +7,13 @@ interface ServerHeaderProps {
     actions?: ReactNode;
     bannerUrl?: string | null;
     iconUrl?: string | null;
+    /** The moderators' count of pending reports. Drawn only when it is above 0. */
+    badge?: number | null;
+    /** What the badge counts, for screen readers. */
+    badgeLabel?: string;
 }
 
-export const ServerHeader = ({ title, actions, bannerUrl, iconUrl }: ServerHeaderProps) => (
+export const ServerHeader = ({ title, actions, bannerUrl, iconUrl, badge, badgeLabel }: ServerHeaderProps) => (
     <div>
         {bannerUrl && (
             <div style={{ height: 72, overflow: 'hidden' }}>
@@ -33,6 +37,16 @@ export const ServerHeader = ({ title, actions, bannerUrl, iconUrl }: ServerHeade
                     />
                 )}
                 <span className="font-bold text-sm text-white truncate">{title}</span>
+                {!!badge && badge > 0 && (
+                    <span
+                        title={badgeLabel}
+                        aria-label={badgeLabel}
+                        className="shrink-0 rounded-full px-1.5 text-xs font-bold text-white"
+                        style={{ background: '#ed4245', minWidth: 20, textAlign: 'center' }}
+                    >
+                        {badge}
+                    </span>
+                )}
             </div>
             <div className="flex items-center gap-2 shrink-0">
                 {actions}
