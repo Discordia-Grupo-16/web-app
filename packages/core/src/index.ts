@@ -47,3 +47,5 @@ export * from './unread/useUnread';
 export * from './chat/useSearchMessages';
 export type * from './reports/types';
 export * from './reports/reason';
+export * from './reports/errors';
+export * from './reports/texts';
