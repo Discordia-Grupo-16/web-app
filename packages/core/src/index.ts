@@ -45,3 +45,5 @@ export * from './unread/useUnreadController';
 export * from './unread/UnreadProvider';
 export * from './unread/useUnread';
 export * from './chat/useSearchMessages';
+export type * from './reports/types';
+export * from './reports/reason';
