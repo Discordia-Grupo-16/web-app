@@ -52,7 +52,7 @@ describe('ReportDialog', () => {
         expect(screen.getByText('Ese libro es para idiotas')).toBeInTheDocument();
         expect(
             screen.getByText(
-                'Los moderadores de Club de lectura van a ver el mensaje, tu motivo y que lo reportaste vos. marcos no se entera.',
+                'Los moderadores de Club de lectura van a ver el mensaje, tu motivo y que lo reportaste vos.',
             ),
         ).toBeInTheDocument();
         expect(screen.getByText('0/500')).toBeInTheDocument();

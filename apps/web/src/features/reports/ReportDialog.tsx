@@ -114,8 +114,8 @@ export const ReportDialog = ({
                             </h2>
                             <p className="text-sm" style={{ color: '#99aab5' }}>
                                 {isMessage
-                                    ? REPORT_TEXTS.noticeMessage(serverName, targetName)
-                                    : REPORT_TEXTS.noticeUser(serverName, targetName)}
+                                    ? REPORT_TEXTS.noticeMessage(serverName)
+                                    : REPORT_TEXTS.noticeUser(serverName)}
                             </p>
                         </div>
 
