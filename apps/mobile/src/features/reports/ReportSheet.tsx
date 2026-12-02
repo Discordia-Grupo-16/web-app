@@ -79,8 +79,8 @@ export function ReportSheet({ source, target, targetName, serverName, newClientR
               </Text>
               <Text className="text-[#b9bbbe] text-sm mb-4">
                 {isMessage
-                  ? REPORT_TEXTS.noticeMessage(serverName, targetName)
-                  : REPORT_TEXTS.noticeUser(serverName, targetName)}
+                  ? REPORT_TEXTS.noticeMessage(serverName)
+                  : REPORT_TEXTS.noticeUser(serverName)}
               </Text>
 
               <View className="bg-[#2f3136] rounded-lg p-3 mb-4">
