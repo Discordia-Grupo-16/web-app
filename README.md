@@ -130,6 +130,17 @@ actualiza un paquete con código nativo, se tocan plugins o permisos en `app.jso
 versión de Expo. Si después de un `git pull` solo cambió código de `src/`, alcanza con
 `npm run dev:mobile`.
 
+Si cambió `app.json` (plugins o permisos), antes hay que regenerar la carpeta `android/`:
+`npm run android` reutiliza la que ya existe y no toma el cambio. Por ejemplo, un permiso nuevo
+queda afuera y el celular lo da por bloqueado sin mostrar el diálogo. La carpeta está en
+`.gitignore` y se genera entera desde `app.json`, así que se puede borrar sin perder nada:
+
+```bash
+cd apps/mobile
+npx expo prebuild --platform android --clean
+npm run android
+```
+
 #### Voz con el stack local
 Para que el celular se conecte al LiveKit local, el `.env` de `chat-and-real-time` tiene que tener:
 
