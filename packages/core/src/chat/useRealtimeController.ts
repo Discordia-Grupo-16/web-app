@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { MessagesService, RealtimeClient } from '@discordia/api';
 import { chatReducer, initialChatState, type ChatMessage } from './chatStore';
-import { rejectionMessage } from './errorMessages';
+import { isRetryable, rejectionMessage } from './errorMessages';
 import {
     DEFAULT_MAX_LENGTH,
     type RealtimeContextValue,
@@ -332,7 +332,7 @@ export const useRealtimeController = ({
     const retry = useCallback(
         (clientMessageId: string) => {
             const message = stateRef.current.pending[clientMessageId];
-            if (!message || message.status !== 'failed') return;
+            if (!message || message.status !== 'failed' || !isRetryable(message.errorCode)) return;
             dispatch({ type: 'resent', clientMessageId });
             // Same clientMessageId: if the first attempt was actually persisted, the server answers with the existing ack.
             transmit(clientMessageId, message.channelId, message.content);
