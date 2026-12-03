@@ -1,10 +1,27 @@
-import { useMemo } from 'react';
-import type { MentionsDto } from '@discordia/api';
+import { useMemo, useState } from 'react';
+import type { MentionsDto, MessageAttachment } from '@discordia/api';
 import { EMPTY_MENTION_DIRECTORY, type MentionDirectory, type ReactionChip } from '@discordia/core';
 import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
 import { ReactionBar } from './ReactionBar';
 import { ReactionPicker } from './ReactionPicker';
+
+async function downloadFile(url: string, filename: string) {
+    try {
+        const res = await fetch(url);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+    } catch {
+        window.open(url, '_blank');
+    }
+}
 
 interface MessageItemProps {
     authorId: string;
@@ -50,6 +67,7 @@ interface MessageItemProps {
     canMentionEveryone?: boolean;
     /** The message mentions the user: the row stands out (SCRUM-47). */
     highlighted?: boolean;
+    attachments?: MessageAttachment[];
 }
 
 const NO_REACTIONS: ReactionChip[] = [];
@@ -100,7 +118,9 @@ export const MessageItem = ({
     mentionDirectory = EMPTY_MENTION_DIRECTORY,
     canMentionEveryone = false,
     highlighted = false,
+    attachments,
 }: MessageItemProps) => {
+    const [lightbox, setLightbox] = useState<string | null>(null);
     const mineEmojis = useMemo(
         () => new Set(reactions.filter((chip) => chip.mine).map((chip) => chip.emoji)),
         [reactions],
@@ -198,14 +218,56 @@ export const MessageItem = ({
                     />
                 ) : (
                     /* Content comes from other users: always rendered as text, never as HTML. */
-                    <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
-                        <MessageContent content={content} mentions={mentions} names={mentionDirectory.names} />
-                        {editedAt && (
-                            <span className="ml-1 text-xs" style={{ color: '#72767d' }} title={formatFullDate(editedAt)}>
-                                (editado)
-                            </span>
+                    <>
+                        {content && (
+                            <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
+                                <MessageContent content={content} mentions={mentions} names={mentionDirectory.names} />
+                                {editedAt && (
+                                    <span className="ml-1 text-xs" style={{ color: '#72767d' }} title={formatFullDate(editedAt)}>
+                                        (editado)
+                                    </span>
+                                )}
+                            </p>
                         )}
-                    </p>
+                        {attachments && attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-1">
+                                {attachments.map((a, i) => (
+                                    a.contentType.startsWith('image/') ? (
+                                        <button key={i} type="button" onClick={() => setLightbox(a.url)}>
+                                            <img
+                                                src={a.url}
+                                                alt={a.filename}
+                                                className="max-h-60 max-w-xs rounded object-contain cursor-zoom-in"
+                                            />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => void downloadFile(a.url, a.filename)}
+                                            className="flex items-center gap-1 px-3 py-2 rounded text-xs underline"
+                                            style={{ backgroundColor: '#2f3136', color: '#7289da' }}
+                                        >
+                                            📄 {a.filename}
+                                        </button>
+                                    )
+                                ))}
+                            </div>
+                        )}
+                        {lightbox && (
+                            <div
+                                className="fixed inset-0 z-50 flex items-center justify-center bg-black/80"
+                                onClick={() => setLightbox(null)}
+                            >
+                                <img
+                                    src={lightbox}
+                                    alt=""
+                                    className="max-h-[90vh] max-w-[90vw] rounded object-contain"
+                                    onClick={e => e.stopPropagation()}
+                                />
+                            </div>
+                        )}
+                    </>
                 )}
                 {onReact && (
                     <ReactionBar chips={reactions} canAddReactions={canAddReactions} onToggle={onReact} />

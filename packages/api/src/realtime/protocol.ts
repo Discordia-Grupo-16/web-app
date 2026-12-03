@@ -1,4 +1,4 @@
-import type { MentionsDto, ReactionDto } from '../messages/types';
+import type { MentionsDto, MessageAttachment, ReactionDto } from '../messages/types';
 import type { NotificationSetting } from '../notificationSettings/types';
 import type { VoiceRosterParticipant } from '../voice/types';
 
@@ -7,6 +7,7 @@ export interface MessageSendFrame {
     channelId: string;
     content: string;
     clientMessageId: string;
+    attachments?: MessageAttachment[];
 }
 
 export interface MessageAckFrame {
@@ -29,6 +30,7 @@ export interface MessageCreatedFrame {
     clientMessageId: string;
     /** SCRUM-47. The client fills in the empty value when an older `chat` leaves it out. */
     mentions: MentionsDto;
+    attachments?: MessageAttachment[];
 }
 
 /**
