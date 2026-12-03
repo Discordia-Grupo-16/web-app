@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { PublicProfilesProvider, type ChatMessage, type PublicProfileSource } from '@discordia/core';
+import { PublicProfilesProvider, type ChatMessage, type PendingMessage, type PublicProfileSource } from '@discordia/core';
 import type { PublicUser, User } from '@discordia/api';
 import { MessageList } from './MessageList';
 
@@ -30,6 +30,7 @@ const renderList = async (
     onStartEdit?: (messageId: string) => void;
     canManageMessages?: boolean;
     onDelete?: (messageId: string) => Promise<void>;
+    pending?: PendingMessage[];
   } = {},
 ) => {
   const source: PublicProfileSource = {
@@ -43,7 +44,7 @@ const renderList = async (
       <MessageList
         channelName="general"
         messages={messages}
-        pending={[]}
+        pending={edit.pending ?? []}
         currentUser={me}
         canRetry
         onRetry={jest.fn()}
@@ -131,6 +132,23 @@ describe('MessageList authors', () => {
 
     expect(mockPush).toHaveBeenCalledTimes(2);
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/user/[userId]', params: { userId: 'milton' } });
+  });
+});
+
+describe('MessageList failed messages', () => {
+  it('shows why a banned-word message failed without offering a retry', async () => {
+    await renderList([], {}, undefined, {
+      pending: [{
+        clientMessageId: 'pending-1',
+        channelId: 'c1',
+        content: 'palabra prohibida',
+        status: 'failed',
+        errorCode: 'BANNED_WORD',
+      }],
+    });
+
+    expect(screen.getByText('Tu mensaje contiene una palabra prohibida en este servidor.')).toBeOnTheScreen();
+    expect(screen.queryByText('Reintentar')).toBeNull();
   });
 });
 

@@ -152,6 +152,20 @@ describe('useRealtimeController', () => {
         expect(result.current.value.state.pending['msg-1']).toMatchObject({ status: 'failed', errorCode: 'FORBIDDEN' });
     });
 
+    it('marks a banned-word rejection failed and does not retry it', () => {
+        const { result } = render();
+        act(() => result.current.value.send(CHANNEL, 'palabra prohibida'));
+
+        fake.emit('errorFrame', {
+            type: 'error',
+            error: { code: 'BANNED_WORD', message: 'banned word', correlationId: 'c1' },
+        });
+
+        expect(result.current.value.state.pending['msg-1']).toMatchObject({ status: 'failed', errorCode: 'BANNED_WORD' });
+        act(() => result.current.value.retry('msg-1'));
+        expect(fake.client.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
     it('reads as connecting, not closed, while suspended until the socket comes back', () => {
         const { result } = render();
         fake.emit('stateChange', 'open');
