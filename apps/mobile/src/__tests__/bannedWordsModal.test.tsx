@@ -50,6 +50,7 @@ describe('administrar palabras baneadas en mobile', () => {
       expect.any(Array),
     );
     const buttons = alert.mock.calls[0][2]!;
+    expect(buttons.find(button => button.text === 'Banear')?.style).toBeUndefined();
     buttons.find(button => button.text === 'Banear')?.onPress?.();
     await waitFor(() => expect(bannedWordsService.ban).toHaveBeenCalledWith('server-id', 'flood'));
     alert.mockRestore();
@@ -68,8 +69,18 @@ describe('administrar palabras baneadas en mobile', () => {
       expect.any(Array),
     );
     const buttons = alert.mock.calls[0][2]!;
+    expect(buttons.find(button => button.text === 'Desbanear')?.style).toBe('destructive');
     buttons.find(button => button.text === 'Desbanear')?.onPress?.();
     await waitFor(() => expect(bannedWordsService.unban).toHaveBeenCalledWith('server-id', 'word-id'));
     alert.mockRestore();
+  });
+
+  it('cierra con el botón atrás cuando no está guardando', async () => {
+    const onClose = jest.fn();
+    await render(<BannedWordsModal serverId="server-id" onClose={onClose} />);
+
+    fireEvent(screen.getByTestId('banned-words-modal'), 'requestClose');
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
