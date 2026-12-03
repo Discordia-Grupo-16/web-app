@@ -57,3 +57,5 @@ export * from './reports/useReportGroups';
 export type * from './auditLog/types';
 export * from './auditLog/texts';
 export * from './auditLog/errors';
+export * from './auditLog/views';
+export * from './auditLog/merge';
