@@ -81,7 +81,8 @@ export type InvalidateResource =
     | 'bans'
     | 'roles'
     | 'profile'
-    | 'ownershipTransfers';
+    | 'ownershipTransfers'
+    | 'incidents';
 
 /**
  * Something the client has loaded went stale. It carries no data: the client asks again over HTTP,
