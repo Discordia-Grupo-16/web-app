@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { User } from '@discordia/api';
-import type { ChatMessage, PendingMessage } from '@discordia/core';
+import type { ChatMessage, MentionDirectory, PendingMessage } from '@discordia/core';
 import {
   authorView,
   deleteErrorText,
+  EMPTY_MENTION_DIRECTORY,
   ERROR_TEXTS,
   isRetryable,
+  mentionsMe,
   reactionErrorText,
   reactionSummary,
   usePublicProfiles,
@@ -43,6 +45,8 @@ interface MessageListProps {
   canAddReactions: boolean;
   /** Adds (`reacted: true`) or takes back a reaction. Rejects with the HTTP error if the server refuses. */
   onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
+  /** Names for the marks and the user's roles, to tell which messages mention them (SCRUM-47). */
+  mentionDirectory?: MentionDirectory;
 }
 
 // There is no tooltip on mobile: the correlationId (for searching the logs) is shown on long-press.
@@ -98,6 +102,7 @@ export const MessageList = ({
   onDelete,
   canAddReactions,
   onReact,
+  mentionDirectory = EMPTY_MENTION_DIRECTORY,
 }: MessageListProps) => {
   const listRef = useRef<FlatList<ListItem>>(null);
   // One picker for the whole list, for the message it was opened on.
@@ -224,6 +229,9 @@ export const MessageList = ({
                 canAddReactions={canAddReactions}
                 onReact={(emoji, reacted) => react(messageId, emoji, reacted)}
                 onOpenReactionPicker={() => setPickerFor(messageId)}
+                mentions={item.message.mentions}
+                mentionNames={mentionDirectory.names}
+                highlighted={currentUser !== null && mentionsMe(item.message, currentUser.id, mentionDirectory.myRoleIds)}
               />
             );
           }
@@ -233,6 +241,7 @@ export const MessageList = ({
               authorName={currentUser?.name || 'Vos'}
               authorAvatarUrl={currentUser?.avatarUrl ?? null}
               content={item.message.content}
+              attachments={item.message.attachments}
               sending={item.message.status === 'sending'}
               failed={item.message.status === 'failed'}
               errorText={item.message.errorCode && ERROR_TEXTS[item.message.errorCode]}
@@ -244,6 +253,7 @@ export const MessageList = ({
               onRetry={isRetryable(item.message.errorCode) ? () => onRetry(item.message.clientMessageId) : undefined}
               retryDisabled={!canRetry}
               onDiscard={() => onDiscard(item.message.clientMessageId)}
+              mentionNames={mentionDirectory.names}
             />
           );
         }}

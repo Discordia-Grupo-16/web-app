@@ -6,9 +6,10 @@ import { serversService } from '@/shared/api';
 import { ChannelScreen } from './ChannelScreen';
 
 let mockVisible = true;
+const mockNavigation = { setOptions: jest.fn() };
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ serverId: 'srv', channelId: 'c1', name: 'general' }),
-  useNavigation: () => ({ setOptions: jest.fn() }),
+  useNavigation: () => mockNavigation,
   useRouter: () => ({ back: jest.fn() }),
 }));
 jest.mock('@/shared/api', () => ({ serversService: { getServer: jest.fn() } }));
@@ -135,5 +136,37 @@ describe('ChannelScreen and a moderator mute (SCRUM-71)', () => {
     await act(async () => mockRefresh());
 
     expect(await screen.findByText('no puede escribir')).toBeOnTheScreen();
+  });
+});
+
+describe('ChannelScreen header', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(serversService.getServer).mockResolvedValue(server);
+  });
+
+  // The header has a single headerRight: if the route set the bell on its own, the search button
+  // would replace it, or the other way around (SCRUM-78 and SCRUM-50 together).
+  it('draws what the route adds next to the search button, and follows it when it changes', async () => {
+    const withAccessory = (label: string) => (
+      <UnreadContext.Provider value={{ state: { byChannel: {} }, setActiveChannel, markAllRead: jest.fn() }}>
+        <ChannelScreen headerAccessory={<MockText>{label}</MockText>} />
+      </UnreadContext.Provider>
+    );
+    const lastHeader = () => mockNavigation.setOptions.mock.calls.map(([o]) => o).filter((o) => o.headerRight).at(-1);
+
+    const view = await render(withAccessory('campana'));
+    await screen.findByText('chat');
+    const first = lastHeader();
+
+    // Another channel's bell on the same screen: the header must not keep the first one.
+    await view.rerender(withAccessory('otra campana'));
+    const second = lastHeader();
+
+    await render(first.headerRight());
+    expect(screen.getByText('campana')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Buscar mensajes')).toBeOnTheScreen();
+    await render(second.headerRight());
+    expect(screen.getByText('otra campana')).toBeOnTheScreen();
   });
 });

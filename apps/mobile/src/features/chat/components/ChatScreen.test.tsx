@@ -14,6 +14,8 @@ jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 0 }));
 jest.mock('@discordia/core', () => ({
   ...jest.requireActual('@discordia/core'),
   useAuth: () => ({ user: { id: 'me' } }),
+  // The names for the mentions come from the public profiles; this test does not look at them.
+  useMentionDirectory: () => jest.requireActual('@discordia/core').EMPTY_MENTION_DIRECTORY,
   useChannelMessages: () => ({
     messages: mockMessages,
     pending: [],

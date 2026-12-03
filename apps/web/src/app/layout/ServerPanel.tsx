@@ -31,6 +31,7 @@ import { voiceService } from '@/shared/api';
 import { ChannelList } from '@/features/channels';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { InviteButton } from '@/features/invitations';
+import { ServerNotificationButton } from '@/features/notifications';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { RolesSection, useRoles } from '@/features/roles';
 import { EditServerModal, LeaveServerButton, ServerHeader, useCurrentServer } from '@/features/servers';
@@ -202,6 +203,8 @@ export const ServerPanel = () => {
                 iconUrl={server?.avatar_url}
                 actions={serverId && (
                     <>
+                        {/* Any member chooses how the server notifies them (SCRUM-77, SCRUM-78). */}
+                        {server && <ServerNotificationButton serverId={serverId} serverName={server.name} />}
                         {canInvite && <InviteButton serverId={serverId} />}
                         {canManageServer && (
                             <button

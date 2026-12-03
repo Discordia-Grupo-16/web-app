@@ -1,4 +1,4 @@
-import type { MessageAckFrame, MessageCreatedFrame, ErrorFrame, ReactionDto, RealtimeErrorCode } from '@discordia/api';
+import type { MentionsDto, MessageAckFrame, MessageAttachment, MessageCreatedFrame, ErrorFrame, ReactionDto, RealtimeErrorCode } from '@discordia/api';
 
 export interface ChatMessage {
     messageId: string;
@@ -10,10 +10,13 @@ export interface ChatMessage {
     createdAt: string;
     /** Última edición (SCRUM-44), o null/ausente si nunca se editó. */
     editedAt?: string | null;
+    attachments?: MessageAttachment[];
     /** Reactions (SCRUM-49), one entry per emoji. Absent in messages built before they existed. */
     reactions?: ReactionDto[];
     /** Orders the changes of `reactions`: absent counts as 0, the version of a message nobody reacted to. */
     reactionsVersion?: number;
+    /** What `chat` resolved as mentions (SCRUM-47). Absent in messages built before they existed. */
+    mentions?: MentionsDto;
 }
 
 export type PendingStatus = 'sending' | 'acked' | 'failed';
@@ -28,6 +31,7 @@ export interface PendingMessage {
     errorCode?: PendingErrorCode;
     errorMessage?: string;
     correlationId?: string;
+    attachments?: MessageAttachment[];
 }
 
 export interface ChannelHistoryMeta {
@@ -48,11 +52,12 @@ export interface ChatState {
 }
 
 export type ChatAction =
-    | { type: 'sent'; clientMessageId: string; channelId: string; content: string }
+    | { type: 'sent'; clientMessageId: string; channelId: string; content: string; attachments?: MessageAttachment[] }
     | { type: 'resent'; clientMessageId: string }
     | { type: 'ack'; frame: MessageAckFrame }
     | { type: 'created'; frame: MessageCreatedFrame }
-    | { type: 'updated'; channelId: string; messageId: string; content: string; editedAt: string }
+    /** `mentions` travels with the content it was resolved from: an edit recomputes them (SCRUM-47). */
+    | { type: 'updated'; channelId: string; messageId: string; content: string; editedAt: string; mentions?: MentionsDto }
     | { type: 'deleted'; channelId: string; messageId: string }
     | { type: 'reactions'; channelId: string; messageId: string; reactions: ReactionDto[]; reactionsVersion: number }
     | { type: 'lastPageRefreshed'; channelId: string; messages: ChatMessage[] }
@@ -97,17 +102,28 @@ const isNewerEdit = (incoming: string, current: string | null | undefined): bool
     return Date.parse(incoming) > Date.parse(current);
 };
 
-// Returns the same array when nothing changed so callers can tell whether to touch the state.
-const withEdits = (
-    list: ChatMessage[],
-    edits: ReadonlyArray<{ messageId: string; content: string; editedAt: string }>,
-): ChatMessage[] => {
+interface Edit {
+    messageId: string;
+    content: string;
+    editedAt: string;
+    mentions?: MentionsDto;
+}
+
+// Returns the same array when nothing changed so callers can tell whether to touch the state. The
+// mentions go with the content, under the same editedAt rule: an older edit brings neither. An edit
+// without them (an older chat) keeps the ones the message had.
+const withEdits = (list: ChatMessage[], edits: ReadonlyArray<Edit>): ChatMessage[] => {
     let next = list;
     for (const edit of edits) {
         const index = next.findIndex((m) => m.messageId === edit.messageId);
         if (index === -1 || !isNewerEdit(edit.editedAt, next[index].editedAt)) continue;
         if (next === list) next = [...list];
-        next[index] = { ...next[index], content: edit.content, editedAt: edit.editedAt };
+        next[index] = {
+            ...next[index],
+            content: edit.content,
+            editedAt: edit.editedAt,
+            ...(edit.mentions ? { mentions: edit.mentions } : {}),
+        };
     }
     return next;
 };
@@ -161,10 +177,10 @@ const failPending = (
 export const chatReducer = (state: ChatState, action: ChatAction): ChatState => {
     switch (action.type) {
         case 'sent': {
-            const { clientMessageId, channelId, content } = action;
+            const { clientMessageId, channelId, content, attachments } = action;
             return {
                 ...state,
-                pending: { ...state.pending, [clientMessageId]: { clientMessageId, channelId, content, status: 'sending' } },
+                pending: { ...state.pending, [clientMessageId]: { clientMessageId, channelId, content, status: 'sending', attachments } },
                 pendingOrder: [...state.pendingOrder, clientMessageId],
                 awaitingResponse: [...state.awaitingResponse, clientMessageId],
             };
@@ -183,6 +199,7 @@ export const chatReducer = (state: ChatState, action: ChatAction): ChatState => 
                         channelId: current.channelId,
                         content: current.content,
                         status: 'sending',
+                        attachments: current.attachments,
                     },
                 },
                 awaitingResponse: [...without(state.awaitingResponse, action.clientMessageId), action.clientMessageId],
@@ -215,8 +232,10 @@ export const chatReducer = (state: ChatState, action: ChatAction): ChatState => 
                 content: frame.content,
                 createdAt: frame.createdAt,
                 editedAt: null,
+                attachments: frame.attachments,
                 reactions: [],
                 reactionsVersion: 0,
+                mentions: frame.mentions,
             };
             const prev = state.byChannel[frame.channelId] ?? [];
             const appended = [...prev, message];
@@ -272,8 +291,8 @@ export const chatReducer = (state: ChatState, action: ChatAction): ChatState => 
             if (!list || action.messages.length === 0) return state;
             // The page brings the edits the session missed while offline. New messages are not added
             // here: they arrive through the resync.
-            const edits = action.messages.flatMap((m) =>
-                m.editedAt ? [{ messageId: m.messageId, content: m.content, editedAt: m.editedAt }] : [],
+            const edits = action.messages.flatMap((m): Edit[] =>
+                m.editedAt ? [{ messageId: m.messageId, content: m.content, editedAt: m.editedAt, mentions: m.mentions }] : [],
             );
             // Its reactions too: the frames that went by while offline are lost.
             const edited = withReactions(withEdits(list, edits), action.messages);

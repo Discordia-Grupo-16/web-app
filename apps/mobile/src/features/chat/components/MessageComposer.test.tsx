@@ -48,7 +48,7 @@ describe('MessageComposer', () => {
     await user.type(input(), ' hola ');
     await user.press(sendButton());
 
-    expect(onSend).toHaveBeenCalledWith(' hola ');
+    expect(onSend).toHaveBeenCalledWith(' hola ', undefined);
     expect(input()).toHaveDisplayValue('');
   });
 

@@ -18,14 +18,27 @@ jest.mock('expo-router', () => ({
   // useLiveRefresh follows the focus with it; this screen is never unfocused here.
   useFocusEffect: () => undefined,
 }));
-jest.mock('@/shared/api', () => ({ serversService: { getServer: jest.fn(), getServers: jest.fn() } }));
+jest.mock('@/shared/api', () => ({
+  serversService: { getServer: jest.fn(), getServers: jest.fn() },
+  // The members and roles are for the mentions (SCRUM-47); this test does not look at them.
+  membersService: { listMembers: jest.fn(async () => []) },
+  rolesService: { listRoles: jest.fn(async () => []) },
+}));
 // The real poll runs on an interval while the screen is focused; here each tick is fired by hand.
 jest.mock('@/shared/hooks/useFocusedPolling', () => ({
   useFocusedPolling: (tick: () => void) => {
     mockPollTicks.push(tick);
   },
 }));
-jest.mock('@/features/chat', () => ({ ChannelScreen: () => <MockText>pantalla del chat</MockText> }));
+// The chat draws the header (it owns the search button), so what the route adds to it arrives as a prop.
+jest.mock('@/features/chat', () => ({
+  ChannelScreen: ({ headerAccessory }: { headerAccessory?: React.ReactNode }) => (
+    <>
+      <MockText>pantalla del chat</MockText>
+      {headerAccessory}
+    </>
+  ),
+}));
 jest.mock('@/features/voice', () => ({
   VoiceChannelScreen: ({ channel, canJoin }: { channel: { name: string }; canJoin: boolean }) => (
     <MockText>{`voz de ${channel.name}: ${canJoin ? 'puede unirse' : 'sin permiso'}`}</MockText>
@@ -119,5 +132,23 @@ describe('la ruta del canal de voz (CA2 de SCRUM-51, Unirse a canal de voz de se
     await render(<ChannelRoute />);
 
     expect(screen.getByText('pantalla del chat')).toBeTruthy();
+  });
+
+  // Solo un canal de texto tiene mensajes de los que avisar: chat responde 400 a los otros (SCRUM-78).
+  it('un canal de texto pone la campana de sus notificaciones en el encabezado', async () => {
+    mockParams = { serverId: 'srv', channelId: 'c1', name: 'general', type: 'text' };
+
+    await render(<ChannelRoute />);
+
+    expect(screen.getByLabelText('Notificaciones del canal')).toBeTruthy();
+  });
+
+  it('un canal de voz no pone la campana', async () => {
+    jest.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | CONNECT));
+
+    await render(<ChannelRoute />);
+    await act(async () => {});
+
+    expect(screen.queryByLabelText('Notificaciones del canal')).toBeNull();
   });
 });

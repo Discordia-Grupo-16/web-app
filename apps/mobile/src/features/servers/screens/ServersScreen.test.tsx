@@ -1,6 +1,12 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import type { Server } from '@discordia/api';
-import { UnreadContext, type ChannelUnreadEntry, type UnreadState } from '@discordia/core';
+import {
+  NotificationSettingsContext,
+  UnreadContext,
+  type ChannelUnreadEntry,
+  type NotificationSettingsContextValue,
+  type UnreadState,
+} from '@discordia/core';
 import { serversService } from '@/shared/api';
 import { ServersScreen } from './ServersScreen';
 
@@ -31,18 +37,30 @@ const entry = (serverId: string, overrides: Partial<ChannelUnreadEntry> = {}): C
   lastReadAt: null,
   unread: true,
   mentionCount: 0,
+  notificationLevel: 'mentions',
   ...overrides,
 });
 
 const markAllRead = jest.fn();
 
-const renderScreen = async (state: UnreadState) => {
+const NO_SETTINGS: NotificationSettingsContextValue = {
+  state: { byScope: {}, sinceLoad: {} },
+  pending: {},
+  setServer: jest.fn(),
+  setChannel: jest.fn(),
+  resetServer: jest.fn(),
+  resetChannel: jest.fn(),
+};
+
+const renderScreen = async (state: UnreadState, settings = NO_SETTINGS) => {
   await render(
     <UnreadContext.Provider value={{ state, setActiveChannel: jest.fn(), markAllRead }}>
-      <ServersScreen />
+      <NotificationSettingsContext.Provider value={settings}>
+        <ServersScreen />
+      </NotificationSettingsContext.Provider>
     </UnreadContext.Provider>,
   );
-  await screen.findByText('Alfa');
+  await screen.findByText(/Alfa/);
 };
 
 describe('ServersScreen unread marks', () => {
@@ -50,6 +68,30 @@ describe('ServersScreen unread marks', () => {
     jest.clearAllMocks();
     markAllRead.mockResolvedValue(undefined);
     jest.mocked(serversService.getServers).mockResolvedValue([server('s1', 'Alfa'), server('s2', 'Beta')]);
+  });
+
+  it('with the level all and no mentions, the highlight is the red dot (SCRUM-78)', async () => {
+    await renderScreen({ byChannel: { a: entry('s2', { notificationLevel: 'all' }) } });
+
+    expect(screen.getByLabelText('Mensajes nuevos en el servidor Beta')).toBeTruthy();
+  });
+
+  it('a muted server shows the crossed bell and keeps the dot of its news, without a count (SCRUM-77)', async () => {
+    const muted: NotificationSettingsContextValue = {
+      ...NO_SETTINGS,
+      state: {
+        byScope: {
+          'server:s2': { scopeType: 'server', scopeId: 's2', serverId: 's2', level: null, muted: true, updatedAt: '2026-11-29T12:00:00Z' },
+        },
+        sinceLoad: {},
+      },
+    };
+    await renderScreen({ byChannel: { a: entry('s2', { mentionCount: 3, notificationLevel: 'none' }) } }, muted);
+
+    expect(screen.getByLabelText('El servidor Beta está silenciado')).toBeTruthy();
+    expect(screen.getByLabelText('Mensajes sin leer en el servidor Beta')).toBeTruthy();
+    expect(screen.queryByLabelText(/menciones sin leer/)).toBeNull();
+    expect(screen.queryByLabelText('El servidor Alfa está silenciado')).toBeNull();
   });
 
   it('marks the server whenever any of its channels is unread (CA2 de SCRUM-75)', async () => {

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { ChannelUnread, MessageCreatedFrame, ReadState } from '@discordia/api';
+import type { ChannelUnread, MentionFrame, MessageCreatedFrame, ReadState } from '@discordia/api';
 import {
+    channelIndicator,
     channelMentionCount,
     comparePositions,
     hasAnyUnread,
     initialUnreadState,
     isChannelUnread,
     isServerUnread,
+    MAX_MENTION_COUNT,
+    serverIndicator,
     serverMentionCount,
     unreadReducer,
     type UnreadState,
@@ -27,6 +30,7 @@ const item = (overrides: Partial<ChannelUnread> = {}): ChannelUnread => ({
     lastReadAt: null,
     unread: true,
     mentionCount: 0,
+    notificationLevel: 'mentions',
     ...overrides,
 });
 
@@ -39,6 +43,7 @@ const created = (n: number, overrides: Partial<MessageCreatedFrame> = {}): Messa
     content: 'hola',
     createdAt: at(n),
     clientMessageId: `cm${n}`,
+    mentions: { userIds: [], roleIds: [], everyone: false },
     ...overrides,
 });
 
@@ -56,6 +61,19 @@ const onMessage = (state: UnreadState, frame: MessageCreatedFrame, suppress = fa
     unreadReducer(state, { type: 'messageCreated', frame, me: ME, suppress });
 
 const onRead = (state: UnreadState, ...states: ReadState[]) => unreadReducer(state, { type: 'readStateUpdated', states });
+
+const mention = (n: number, overrides: Partial<MentionFrame> = {}): MentionFrame => ({
+    type: 'mention',
+    messageId: `m${n}`,
+    channelId: 'c1',
+    serverId: 's1',
+    authorId: OTHER,
+    createdAt: at(n),
+    ...overrides,
+});
+
+const onMention = (state: UnreadState, frame: MentionFrame, suppress = false) =>
+    unreadReducer(state, { type: 'mention', frame, me: ME, suppress });
 
 describe('comparePositions', () => {
     it('orders by date first and the id only breaks ties', () => {
@@ -236,6 +254,119 @@ describe('readStateUpdated', () => {
     });
 });
 
+describe('mention (SCRUM-47)', () => {
+    // Read up to m2: what comes after is news.
+    const caughtUp = () => loaded(item({ unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) }));
+
+    it('adds one to the channel and to its server, after the message that carries it', () => {
+        const state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        expect(serverMentionCount(state, 's1')).toBe(1);
+        expect(isChannelUnread(state, 'c1')).toBe(true);
+    });
+
+    it('the same notice twice counts once: the client counts distinct messages', () => {
+        const once = onMention(onMessage(caughtUp(), created(3)), mention(3));
+
+        expect(onMention(once, mention(3))).toBe(once);
+    });
+
+    it('two mentions in two messages count two', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = onMention(onMessage(state, created(4)), mention(4));
+
+        expect(channelMentionCount(state, 'c1')).toBe(2);
+    });
+
+    it('a notice of the user\'s own message does nothing: @everyone reaches the author too', () => {
+        // Without its message.created first, which would already mark it as read.
+        const state = caughtUp();
+
+        expect(onMention(state, mention(3, { authorId: ME }))).toBe(state);
+    });
+
+    it('in the channel the user is looking at it does nothing: the mention is seen', () => {
+        const state = onMessage(caughtUp(), created(3), true);
+
+        expect(onMention(state, mention(3), true)).toBe(state);
+    });
+
+    it('a notice that arrives before its message still lights the channel, and the message adds nothing', () => {
+        let state = onMention(caughtUp(), mention(3));
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        expect(state.byChannel.c1.lastMessageId).toBe('m3');
+
+        state = onMessage(state, created(3));
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        expect(isChannelUnread(state, 'c1')).toBe(true);
+    });
+
+    it('a notice for a channel the client had not seen creates it', () => {
+        const state = onMention(initialUnreadState, mention(1, { channelId: 'new', serverId: 's9' }));
+
+        expect(channelMentionCount(state, 'new')).toBe(1);
+        expect(serverMentionCount(state, 's9')).toBe(1);
+    });
+
+    it('a notice already in the count the server answered does not add again', () => {
+        // The answer was built after m3 was saved: its mentionCount already includes it.
+        const state = loaded(item({ lastMessageId: 'm3', lastMessageAt: at(3), mentionCount: 1 }));
+
+        expect(onMention(state, mention(3))).toBe(state);
+        expect(channelMentionCount(onMention(state, mention(4)), 'c1')).toBe(2);
+    });
+
+    it('a late notice of a message the user already read does nothing', () => {
+        const state = loaded(item({ lastMessageId: 'm4', lastMessageAt: at(4), lastReadMessageId: 'm4', lastReadAt: at(4), unread: false }));
+        // Not in an answer, so only the read can tell it is old.
+        const { mentionsCountedThrough: _, ...entry } = state.byChannel.c1;
+        const withoutCount = { byChannel: { c1: entry } };
+
+        expect(onMention(withoutCount, mention(3))).toBe(withoutCount);
+    });
+
+    it('reading the channel brings the counter back to 0, and the next message does not bring it back', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = onRead(state, read(3));
+        expect(channelMentionCount(state, 'c1')).toBe(0);
+        expect(state.byChannel.c1.mentionCount).toBe(0);
+
+        state = onMessage(state, created(4));
+        expect(isChannelUnread(state, 'c1')).toBe(true);
+        expect(channelMentionCount(state, 'c1')).toBe(0);
+    });
+
+    it('a message of the user clears the mentions before it: writing in the channel is reading it', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = onMessage(state, created(4, { authorId: ME }));
+
+        expect(state.byChannel.c1.mentionCount).toBe(0);
+    });
+
+    it('an answer that already includes the mention replaces the local count instead of adding to it', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = unreadReducer(state, { type: 'loaded', items: [item({ lastMessageId: 'm3', lastMessageAt: at(3), mentionCount: 1 })] });
+
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        // And a repeated notice after it is still not counted.
+        expect(channelMentionCount(onMention(state, mention(3)), 'c1')).toBe(1);
+    });
+
+    it('stops at the same cap as the server', () => {
+        let state = loaded(item({ mentionCount: MAX_MENTION_COUNT }));
+        state = onMention(state, mention(5));
+
+        expect(channelMentionCount(state, 'c1')).toBe(MAX_MENTION_COUNT);
+    });
+
+    it('reset forgets the mentions', () => {
+        const state = onMention(caughtUp(), mention(3));
+
+        expect(unreadReducer(state, { type: 'reset' })).toBe(initialUnreadState);
+    });
+});
+
 describe('selectors', () => {
     const state = loaded(
         item({ channelId: 'a', serverId: 's1', unread: false }),
@@ -262,5 +393,93 @@ describe('selectors', () => {
 
     it('reset forgets everything', () => {
         expect(unreadReducer(state, { type: 'reset' })).toBe(initialUnreadState);
+    });
+});
+
+describe('notification level (SCRUM-78)', () => {
+    it('keeps the level of each channel from the answer', () => {
+        const state = loaded(item({ notificationLevel: 'all' }), item({ channelId: 'c2', notificationLevel: 'none' }));
+
+        expect(state.byChannel.c1.notificationLevel).toBe('all');
+        expect(state.byChannel.c2.notificationLevel).toBe('none');
+    });
+
+    it('takes the level of a new answer even when the local messages are newer: no event carries one', () => {
+        const before = onMessage(loaded(item({ notificationLevel: 'mentions' })), created(5));
+
+        const after = unreadReducer(before, { type: 'loaded', items: [item({ notificationLevel: 'none' })] });
+
+        expect(after.byChannel.c1.lastMessageId).toBe('m5');
+        expect(after.byChannel.c1.notificationLevel).toBe('none');
+    });
+
+    it('keeps the level through messages, mentions and reads', () => {
+        let state = loaded(item({ notificationLevel: 'all', unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) }));
+        state = onMention(onMessage(state, created(3)), mention(4));
+        state = onRead(state, read(4));
+
+        expect(state.byChannel.c1.notificationLevel).toBe('all');
+    });
+
+    it('leaves the level unknown for a channel that got its first message after the load', () => {
+        const state = onMention(onMessage(initialUnreadState, created(3, { channelId: 'new' })), mention(4, { channelId: 'new' }));
+
+        expect(state.byChannel.new.notificationLevel).toBeUndefined();
+        expect(channelIndicator(state, 'new')).toEqual({ unread: true, mentionCount: 0, highlight: false });
+    });
+});
+
+describe('indicators (SCRUM-77 and SCRUM-78)', () => {
+    const channel = (overrides: Partial<ChannelUnread>) => channelIndicator(loaded(item(overrides)), 'c1');
+
+    it('mentions, the default: only a mention highlights, and a plain message is the dot', () => {
+        expect(channel({ notificationLevel: 'mentions', mentionCount: 2 })).toEqual({ unread: true, mentionCount: 2, highlight: true });
+        expect(channel({ notificationLevel: 'mentions' })).toEqual({ unread: true, mentionCount: 0, highlight: false });
+    });
+
+    it('all: any unread message highlights, with the number when there are mentions', () => {
+        expect(channel({ notificationLevel: 'all' })).toEqual({ unread: true, mentionCount: 0, highlight: true });
+        expect(channel({ notificationLevel: 'all', mentionCount: 1 })).toEqual({ unread: true, mentionCount: 1, highlight: true });
+    });
+
+    it('none (or muted): never highlights nor shows the number, but still counts as unread (CA1 of 77)', () => {
+        expect(channel({ notificationLevel: 'none', mentionCount: 5 })).toEqual({ unread: true, mentionCount: 0, highlight: false });
+    });
+
+    it('a read channel shows nothing at any level', () => {
+        for (const notificationLevel of ['all', 'mentions', 'none'] as const) {
+            expect(channel({ notificationLevel, unread: false, mentionCount: 3 })).toEqual({
+                unread: false,
+                mentionCount: 0,
+                highlight: false,
+            });
+        }
+    });
+
+    it('a channel the client does not know shows nothing', () => {
+        expect(channelIndicator(initialUnreadState, 'unknown')).toEqual({ unread: false, mentionCount: 0, highlight: false });
+    });
+
+    it('a server adds the numbers of its channels that are not in none, and is highlighted if one of them is', () => {
+        const state = loaded(
+            item({ channelId: 'a', notificationLevel: 'mentions', mentionCount: 2 }),
+            item({ channelId: 'b', notificationLevel: 'none', mentionCount: 4 }),
+            item({ channelId: 'c', notificationLevel: 'all', mentionCount: 1 }),
+            item({ channelId: 'd', serverId: 's2', notificationLevel: 'all', mentionCount: 8 }),
+        );
+
+        expect(serverIndicator(state, 's1')).toEqual({ unread: true, mentionCount: 3, highlight: true });
+    });
+
+    // CA2 of SCRUM-77: chat resolves every channel of a muted server to none.
+    it('a muted server is still unread, without the number or the highlight', () => {
+        const state = loaded(
+            item({ channelId: 'a', notificationLevel: 'none', mentionCount: 2 }),
+            item({ channelId: 'b', notificationLevel: 'none' }),
+            item({ channelId: 'c', notificationLevel: 'none', unread: false }),
+        );
+
+        expect(serverIndicator(state, 's1')).toEqual({ unread: true, mentionCount: 0, highlight: false });
+        expect(serverIndicator(state, 'unknown')).toEqual({ unread: false, mentionCount: 0, highlight: false });
     });
 });

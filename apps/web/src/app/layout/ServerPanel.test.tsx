@@ -186,6 +186,12 @@ describe('ServerPanel: qué se ve según el permiso', () => {
         expect(createRole()).not.toBeInTheDocument();
     });
 
+    it('cualquier miembro elige las notificaciones del servidor (SCRUM-78)', async () => {
+        await renderPanel(VIEW_CHANNEL);
+
+        expect(screen.getByRole('button', { name: 'Notificaciones del servidor' })).toBeInTheDocument();
+    });
+
     it('la sección de miembros se ve siempre', async () => {
         // Ver quién está no es gestionar: el backend tampoco pide MANAGE_ROLES
         // para el listado.
