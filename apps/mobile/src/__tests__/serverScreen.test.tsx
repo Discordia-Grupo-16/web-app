@@ -155,6 +155,12 @@ describe('la pantalla del servidor: transferir la propiedad (SCRUM-35, Transferi
 
     expect(screen.getByText('Abandonar servidor')).toBeOnTheScreen();
   });
+
+  it('cualquier miembro elige las notificaciones del servidor (SCRUM-78)', async () => {
+    await renderScreen(VIEW_CHANNEL, 'owner', [member('owner'), member(ME)]);
+
+    expect(screen.getByLabelText('Notificaciones del servidor')).toBeOnTheScreen();
+  });
 });
 
 describe('la pantalla del servidor: invitar (Generar invitación)', () => {

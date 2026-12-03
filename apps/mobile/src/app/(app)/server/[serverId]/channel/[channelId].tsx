@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { Channel } from '@discordia/api';
 import { NONE, canJoinVoice } from '@discordia/core';
 import { ChannelScreen } from '@/features/chat';
+import { ChannelNotificationButton } from '@/features/notifications';
 import { useMembers } from '@/features/members';
 import { useRoles } from '@/features/roles';
 import { VoiceChannelScreen } from '@/features/voice';
@@ -13,12 +14,17 @@ import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 type ChannelParams = { serverId: string; channelId: string; name?: string; type?: Channel['type'] };
 type ChannelInfo = Pick<Channel, 'name' | 'type'>;
 
-// The chat with who can be mentioned in it (SCRUM-47). The lists are loaded here and not in the chat
-// because a feature does not import another one; and only for a text channel.
-function TextChannel({ serverId }: { serverId: string }) {
+// The chat with who can be mentioned in it (SCRUM-47), and the bell of its notifications in the header
+// (SCRUM-78). They are composed here and not in the chat because a feature does not import another one.
+function TextChannel({ serverId, channelId, name }: { serverId: string; channelId: string; name: string }) {
   const { members } = useMembers(serverId);
   const { roles } = useRoles(serverId);
-  return <ChannelScreen members={members} roles={roles} />;
+  // Memoized: the chat sets the header again whenever this changes.
+  const bell = useMemo(
+    () => <ChannelNotificationButton channelId={channelId} serverId={serverId} channelName={name} />,
+    [channelId, serverId, name],
+  );
+  return <ChannelScreen members={members} roles={roles} headerAccessory={bell} />;
 }
 
 // The channel screen: the chat or the call, depending on the channel type the channel list passes.
@@ -86,7 +92,7 @@ export default function ChannelRoute() {
     if (channel?.type === 'voice') navigation.setOptions({ title: `🔊 ${channel.name}` });
   }, [channel, navigation]);
 
-  if (channel?.type === 'text') return <TextChannel serverId={serverId} />;
+  if (channel?.type === 'text') return <TextChannel serverId={serverId} channelId={channelId} name={channel.name} />;
 
   if (channel === null || permissions === null) {
     return (

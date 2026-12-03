@@ -12,6 +12,7 @@ import {
     useMarkChannelRead,
 } from '@discordia/core';
 import { ChatPanel, SearchPanel } from '@/features/chat';
+import { ChannelNotificationButton } from '@/features/notifications';
 import { useMembers } from '@/features/members';
 import { useRoles } from '@/features/roles';
 import { useCurrentServer } from '@/features/servers';
@@ -63,15 +64,19 @@ export const ChannelRoute = () => {
                         </p>
                     )}
                 </div>
+                {/* Only text channels have messages to be notified of (chat answers 400 for the others), or to search. */}
                 {!isVoice && (
-                    <button
-                        type="button"
-                        onClick={() => setSearchOpen(o => !o)}
-                        aria-label={searchOpen ? 'Cerrar búsqueda' : 'Buscar mensajes'}
-                        className="shrink-0 flex items-center justify-center w-8 h-8 rounded hover:bg-black/10"
-                    >
-                        <Search size={18} style={{ color: searchOpen ? '#fff' : '#8e9297' }} />
-                    </button>
+                    <div className="ml-auto flex items-center gap-1">
+                        <ChannelNotificationButton channelId={channel.id} serverId={channel.server_id} channelName={channel.name} />
+                        <button
+                            type="button"
+                            onClick={() => setSearchOpen(o => !o)}
+                            aria-label={searchOpen ? 'Cerrar búsqueda' : 'Buscar mensajes'}
+                            className="shrink-0 flex items-center justify-center w-8 h-8 rounded hover:bg-black/10"
+                        >
+                            <Search size={18} style={{ color: searchOpen ? '#fff' : '#8e9297' }} />
+                        </button>
+                    </div>
                 )}
             </div>
 
