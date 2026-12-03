@@ -1,15 +1,19 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { PublicProfilesProvider, type PublicProfileSource } from '@discordia/core';
 import type { PublicProfiles, PublicUser, Server } from '@discordia/api';
-import { serversService } from '@/shared/api';
+import { presenceService, serversService } from '@/shared/api';
 import { PublicProfileScreen } from './PublicProfileScreen';
 
 let mockUserId = 'milton';
+let mockServerId: string | undefined;
 
-jest.mock('@/shared/api', () => ({ serversService: { getServers: jest.fn() } }));
+jest.mock('@/shared/api', () => ({
+  serversService: { getServers: jest.fn() },
+  presenceService: { getServerPresence: jest.fn() },
+}));
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ userId: mockUserId }),
+  useLocalSearchParams: () => ({ userId: mockUserId, serverId: mockServerId }),
 }));
 jest.mock('@discordia/core', () => ({
   ...jest.requireActual('@discordia/core'),
@@ -47,7 +51,58 @@ describe('PublicProfileScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUserId = 'milton';
+    mockServerId = undefined;
     jest.mocked(serversService.getServers).mockResolvedValue([]);
+    jest.mocked(presenceService.getServerPresence).mockResolvedValue([]);
+  });
+
+  describe('activity status (SCRUM-27)', () => {
+    const snapshot = (...members: { userId: string; status: 'online' | 'idle' | 'dnd' }[]) =>
+      members.map((member) => ({ ...member, updatedAt: '2026-12-01T12:00:00Z' }));
+
+    it.each([
+      ['online', 'En línea'],
+      ['idle', 'Ausente'],
+      ['dnd', 'No molestar'],
+    ] as const)('shows %s with its label and its dot when the profile comes from a server', async (status, label) => {
+      mockServerId = 'srv';
+      jest.mocked(presenceService.getServerPresence).mockResolvedValue(snapshot({ userId: 'milton', status }));
+
+      await renderScreen(found(milton));
+
+      expect(await screen.findByText(label)).toBeOnTheScreen();
+      expect(screen.getByRole('image', { name: label })).toBeOnTheScreen();
+      expect(presenceService.getServerPresence).toHaveBeenCalledWith('srv');
+    });
+
+    it('shows disconnected when the user is not in the snapshot', async () => {
+      mockServerId = 'srv';
+      jest.mocked(presenceService.getServerPresence).mockResolvedValue(snapshot({ userId: 'someone-else', status: 'online' }));
+
+      await renderScreen(found(milton));
+
+      expect(await screen.findByText('Desconectado')).toBeOnTheScreen();
+    });
+
+    it('shows no status while the snapshot has not arrived', async () => {
+      // Better nothing than a "disconnected" that may be false.
+      mockServerId = 'srv';
+      jest.mocked(presenceService.getServerPresence).mockReturnValue(new Promise(() => undefined));
+
+      await renderScreen(found(milton));
+
+      expect(await screen.findByText('Milton')).toBeOnTheScreen();
+      expect(screen.queryByText('Desconectado')).not.toBeOnTheScreen();
+      expect(screen.queryByRole('image', { name: 'Desconectado' })).not.toBeOnTheScreen();
+    });
+
+    it('shows no status and asks for nothing when the profile does not come from a server', async () => {
+      await renderScreen(found(milton));
+
+      expect(await screen.findByText('Milton')).toBeOnTheScreen();
+      expect(screen.queryByText('Desconectado')).not.toBeOnTheScreen();
+      expect(presenceService.getServerPresence).not.toHaveBeenCalled();
+    });
   });
 
   it('shows the name, photo and bio of the user', async () => {

@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { PERMISSION_COPY, authorView, useAuth, usePublicProfiles } from '@discordia/core';
+import { PERMISSION_COPY, authorView, useAuth, usePublicProfiles, type PresenceMap } from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
+import { MemberAvatar } from './MemberAvatar';
 import { BanMemberDialog } from './BanMemberDialog';
 import { KickMemberDialog } from './KickMemberDialog';
 import { MemberRolesModal } from './MemberRolesModal';
@@ -10,6 +11,8 @@ import { MemberRolesModal } from './MemberRolesModal';
 interface MembersSectionProps {
   serverId: string;
   members: ServerMember[];
+  /** Status of who is not offline (SCRUM-27). Null or absent: not known yet, no dot is drawn. */
+  presence?: PresenceMap | null;
   roles: Role[];
   ownerId: string | undefined;
   canManage: boolean;
@@ -27,6 +30,7 @@ interface MembersSectionProps {
 export function MembersSection({
   serverId,
   members,
+  presence,
   roles,
   ownerId,
   canManage,
@@ -47,7 +51,8 @@ export function MembersSection({
   // `community` only returns ids: the names are `identity`'s, resolved in one request.
   const profiles = usePublicProfiles(members.map(member => member.user_id));
 
-  const nameOf = (userId: string) => authorView(userId, user, profiles.get(userId)).name;
+  const viewOf = (userId: string) => authorView(userId, user, profiles.get(userId));
+  const nameOf = (userId: string) => viewOf(userId).name;
 
   const editingMember = members.find(m => m.user_id === editing);
 
@@ -76,10 +81,16 @@ export function MembersSection({
                 toque. */}
             <TouchableOpacity
               onPress={() =>
-                router.push({ pathname: '/user/[userId]', params: { userId: user_id } })
+                // The server goes along so the profile can say whether the member is online.
+                router.push({ pathname: '/user/[userId]', params: { userId: user_id, serverId } })
               }
               className="flex-row items-center flex-1 min-w-0"
             >
+              <MemberAvatar
+                name={nameOf(user_id)}
+                avatarUrl={viewOf(user_id).avatarUrl}
+                status={presence ? (presence.get(user_id) ?? 'offline') : null}
+              />
               {isOwner && (
                 <Text
                   className="text-[#faa61a] text-sm mr-1"

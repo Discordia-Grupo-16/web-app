@@ -171,6 +171,19 @@ Google devuelve el control a la app por `com.discordia.mobile:/oauthredirect`. P
 **Enable custom URI scheme** activado en sus opciones avanzadas de Google Cloud.
 `src/app/+native-intent.ts` evita que `expo-router` trate ese enlace como una pantalla.
 
+#### Estado de actividad
+
+La app avisa que el usuario quedó ausente a los 5 minutos sin tocar la pantalla. Para probarlo sin esperar,
+poné en `apps/mobile/.env`:
+
+```
+EXPO_PUBLIC_PRESENCE_IDLE_MINUTES=1
+```
+
+Al pasar a segundo plano la app cierra el socket, y un socket cerrado ya figura como desconectado: por eso no
+se manda "ausente" en ese caso. El estado manual ("No molestar", "Invisible") se elige en el perfil; `chat` no
+tiene un endpoint para leerlo de vuelta, así que el teléfono recuerda lo último que eligió.
+
 Hay dos APKs, para dos usos distintos:
 
 | | App de desarrollo (`development`) | App de la demo (`preview`) |
