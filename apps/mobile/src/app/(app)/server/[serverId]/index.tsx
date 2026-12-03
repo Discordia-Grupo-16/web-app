@@ -42,6 +42,7 @@ import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice
 import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 import { newClientId } from '@/shared/ids/newClientId';
+import { SectionHeader } from '@/shared/ui/SectionHeader';
 
 const NO_PARTICIPANTS: VoiceParticipant[] = [];
 
@@ -315,11 +316,16 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             }}
           />
         </View>
+        {/* The title is drawn here and not by any of its rows: they depend on different bits, and
+            whoever may see only one of them still sees the section. */}
         {canModerate && (
-          <ReportsSection
-            pendingGroups={reportSummary.pendingGroups}
-            onOpen={() => router.push({ pathname: '/server/[serverId]/reports', params: { serverId: server.id } })}
-          />
+          <View>
+            <SectionHeader title={REPORT_TEXTS.sectionTitle} canManage={false} onAdd={() => {}} />
+            <ReportsSection
+              pendingGroups={reportSummary.pendingGroups}
+              onOpen={() => router.push({ pathname: '/server/[serverId]/reports', params: { serverId: server.id } })}
+            />
+          </View>
         )}
         {/* Not part of the spinner above: the bans only start loading once the server says
             the caller has the bit, and showing the spinner a second time would blink the

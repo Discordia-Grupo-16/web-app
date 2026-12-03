@@ -7,14 +7,11 @@ interface Props {
   onOpen: () => void;
 }
 
-/** The "Moderación" section of the server screen, with the reports item and its counter. Only drawn for moderators. */
+/** The "Reportes" row of the "Moderación" section, with its counter. Only drawn for moderators. */
 export function ReportsSection({ pendingGroups, onOpen }: Props) {
   const count = pendingGroups ?? 0;
   return (
-    <View>
-      <Text className="text-[#8e9297] text-xs font-semibold uppercase tracking-widest px-1 mt-2 mb-1">
-        {REPORT_TEXTS.sectionTitle}
-      </Text>
+    <View className="mt-1">
       <TouchableOpacity
         onPress={onOpen}
         accessibilityRole="button"
