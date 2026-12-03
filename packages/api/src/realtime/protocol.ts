@@ -86,7 +86,9 @@ export type InvalidateResource =
     | 'profile'
     | 'ownershipTransfers'
     // The pending reports of a server and their counter. Only its moderators get it (ADR-0020).
-    | 'reports';
+    | 'reports'
+    // The moderation audit log of a server. Only whoever has VIEW_AUDIT_LOG gets it.
+    | 'auditLog';
 
 /**
  * Something the client has loaded went stale. It carries no data: the client asks again over HTTP,
