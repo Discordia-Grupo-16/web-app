@@ -1,6 +1,7 @@
 import { View, Text, Image, Linking, Pressable, TouchableOpacity } from 'react-native';
-import type { MessageAttachment } from '@discordia/api';
-import type { ReactionChip } from '@discordia/core';
+import type { MentionsDto, MessageAttachment } from '@discordia/api';
+import { EMPTY_MENTION_DIRECTORY, type MentionNames, type ReactionChip } from '@discordia/core';
+import { MessageContent } from './MessageContent';
 import { ReactionBar } from './ReactionBar';
 
 interface MessageItemProps {
@@ -27,6 +28,12 @@ interface MessageItemProps {
   /** Adds (`true`) or takes back the user's reaction. Absent on a message still being sent. */
   onReact?: (emoji: string, reacted: boolean) => void;
   onOpenReactionPicker?: () => void;
+  /** What `chat` resolved as mentions (SCRUM-47). Absent on a message still being sent. */
+  mentions?: MentionsDto | null;
+  /** The names to show for the marks. */
+  mentionNames?: MentionNames;
+  /** The message mentions the user: the row stands out (SCRUM-47). */
+  highlighted?: boolean;
 }
 
 const NO_REACTIONS: ReactionChip[] = [];
@@ -65,13 +72,18 @@ export const MessageItem = ({
   canAddReactions = false,
   onReact,
   onOpenReactionPicker,
+  mentions = null,
+  mentionNames = EMPTY_MENTION_DIRECTORY.names,
+  highlighted = false,
 }: MessageItemProps) => (
   <Pressable
     className="flex-row px-4 py-1"
+    testID={highlighted ? 'message-highlighted' : undefined}
     style={{
       opacity: sending ? 0.5 : 1,
       borderLeftWidth: 2,
-      borderLeftColor: failed ? '#ed4245' : 'transparent',
+      borderLeftColor: failed ? '#ed4245' : highlighted ? '#faa61a' : 'transparent',
+      backgroundColor: highlighted ? 'rgba(250, 166, 26, 0.08)' : undefined,
     }}
     onLongPress={onLongPress}
   >
@@ -102,7 +114,7 @@ export const MessageItem = ({
       {/* Content comes from other users: always rendered as plain text. Not selectable when failed so the long-press reaches the row. */}
       {!!content && (
         <Text selectable={!failed} className="text-sm text-[#dcddde]">
-          {content}
+          <MessageContent content={content} mentions={mentions} names={mentionNames} />
           {editedAt && <Text className="text-xs text-[#72767d]"> (editado)</Text>}
         </Text>
       )}

@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { User } from '@discordia/api';
-import type { ChatMessage, PendingMessage } from '@discordia/core';
+import type { ChatMessage, MentionDirectory, PendingMessage } from '@discordia/core';
 import {
   REPORT_TEXTS,
   authorView,
   deleteErrorText,
+  EMPTY_MENTION_DIRECTORY,
   ERROR_TEXTS,
   isRetryable,
+  mentionsMe,
   reactionErrorText,
   reactionSummary,
   usePublicProfiles,
@@ -46,6 +48,8 @@ interface MessageListProps {
   onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
   /** Opens the report sheet for someone else's message. Without it, no menu offers "Reportar". */
   onReportMessage?: (message: ChatMessage) => void;
+  /** Names for the marks and the user's roles, to tell which messages mention them (SCRUM-47). */
+  mentionDirectory?: MentionDirectory;
 }
 
 // There is no tooltip on mobile: the correlationId (for searching the logs) is shown on long-press.
@@ -105,6 +109,7 @@ export const MessageList = ({
   canAddReactions,
   onReact,
   onReportMessage,
+  mentionDirectory = EMPTY_MENTION_DIRECTORY,
 }: MessageListProps) => {
   const listRef = useRef<FlatList<ListItem>>(null);
   // One picker for the whole list, for the message it was opened on.
@@ -234,6 +239,9 @@ export const MessageList = ({
                 canAddReactions={canAddReactions}
                 onReact={(emoji, reacted) => react(messageId, emoji, reacted)}
                 onOpenReactionPicker={() => setPickerFor(messageId)}
+                mentions={item.message.mentions}
+                mentionNames={mentionDirectory.names}
+                highlighted={currentUser !== null && mentionsMe(item.message, currentUser.id, mentionDirectory.myRoleIds)}
               />
             );
           }
@@ -255,6 +263,7 @@ export const MessageList = ({
               onRetry={isRetryable(item.message.errorCode) ? () => onRetry(item.message.clientMessageId) : undefined}
               retryDisabled={!canRetry}
               onDiscard={() => onDiscard(item.message.clientMessageId)}
+              mentionNames={mentionDirectory.names}
             />
           );
         }}

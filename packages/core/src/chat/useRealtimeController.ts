@@ -231,6 +231,7 @@ export const useRealtimeController = ({
                 messageId: frame.messageId,
                 content: frame.content,
                 editedAt: frame.editedAt,
+                mentions: frame.mentions,
             });
         });
         const offDeleted = client.on('messageDeleted', (frame) => {
@@ -251,7 +252,7 @@ export const useRealtimeController = ({
             const { code, details } = frame.error;
             const rejected = head === undefined ? undefined : stateRef.current.pending[head];
 
-            if (rejected && (code === 'EMPTY_MESSAGE' || code === 'MESSAGE_TOO_LONG')) {
+            if (rejected && (code === 'EMPTY_MESSAGE' || code === 'MESSAGE_TOO_LONG' || code === 'TOO_MANY_MENTIONS')) {
                 // Nothing the user can retry: drop the pending and hand the text back to the composer.
                 const limit = (code === 'MESSAGE_TOO_LONG' && details?.maxLength) || maxLengthRef.current;
                 if (limit !== maxLengthRef.current) setMaxLength(limit);
@@ -364,6 +365,7 @@ export const useRealtimeController = ({
                     messageId: message.messageId,
                     content: message.content,
                     editedAt: message.editedAt,
+                    mentions: message.mentions,
                 });
             }
         },
@@ -481,6 +483,16 @@ export const useRealtimeController = ({
         [client],
     );
 
+    const onMention = useCallback<RealtimeContextValue['onMention']>(
+        (handler) => (client ? client.on('mention', handler) : () => {}),
+        [client],
+    );
+
+    const onNotificationSettingsUpdated = useCallback<RealtimeContextValue['onNotificationSettingsUpdated']>(
+        (handler) => (client ? client.on('notificationSettingsUpdated', handler) : () => {}),
+        [client],
+    );
+
     const onReconnect = useCallback<RealtimeContextValue['onReconnect']>((handler) => {
         reconnectHandlers.current.add(handler);
         return () => {
@@ -492,12 +504,12 @@ export const useRealtimeController = ({
         () => ({
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
         }),
         [
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
         ],
     );
 
