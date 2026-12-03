@@ -3,7 +3,10 @@ import type { ChatState } from './chatStore';
 import type {
     ConnectionState,
     InvalidateFrame,
+    MentionFrame,
+    MessageAttachment,
     MessageCreatedFrame,
+    NotificationSettingsUpdatedFrame,
     ReadStateUpdatedFrame,
     VoiceParticipantsUpdatedFrame,
 } from '@discordia/api';
@@ -13,7 +16,12 @@ export type RealtimeStatus = ConnectionState | 'disabled';
 export interface RejectedMessage {
     channelId: string;
     content: string;
-    code: 'EMPTY_MESSAGE' | 'MESSAGE_TOO_LONG';
+    /**
+     * Errors the user fixes by changing the text, so it goes back to the composer instead of staying
+     * as a failed message. `content` is what was sent: with mentions it carries the marks, and the
+     * composer turns them back into names with `decodeMentions`.
+     */
+    code: 'EMPTY_MESSAGE' | 'MESSAGE_TOO_LONG' | 'TOO_MANY_MENTIONS';
     message: string;
 }
 
@@ -21,7 +29,7 @@ export interface RealtimeContextValue {
     status: RealtimeStatus;
     state: ChatState;
     maxLength: number;
-    send: (channelId: string, content: string) => void;
+    send: (channelId: string, content: string, attachments?: MessageAttachment[]) => void;
     retry: (clientMessageId: string) => void;
     discard: (clientMessageId: string) => void;
     lastRejected: RejectedMessage | null;
@@ -67,6 +75,16 @@ export interface RealtimeContextValue {
      * Subscribes to the user's reads made in another session. Returns the unsubscribe function.
      */
     onReadStateUpdated: (handler: (frame: ReadStateUpdatedFrame) => void) => () => void;
+    /**
+     * Subscribes to the notices that someone mentioned the user (SCRUM-47), for the unread
+     * indicators. Returns the unsubscribe function.
+     */
+    onMention: (handler: (frame: MentionFrame) => void) => () => void;
+    /**
+     * Subscribes to the changes of the user's notification settings, made in this or another session
+     * (SCRUM-77, SCRUM-78). Returns the unsubscribe function.
+     */
+    onNotificationSettingsUpdated: (handler: (frame: NotificationSettingsUpdatedFrame) => void) => () => void;
     /**
      * Subscribes to the socket coming back after it had been open before: a reconnection, or the
      * app returning from the background. Notices that went by in the meantime are lost (the bus has

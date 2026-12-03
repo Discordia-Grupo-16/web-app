@@ -30,6 +30,7 @@ import {
 import { voiceService } from '@/shared/api';
 import { ChannelSection } from '@/features/channels';
 import { InvitationsSection } from '@/features/invitations';
+import { ServerNotificationButton } from '@/features/notifications';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { RolesSection, useRoles } from '@/features/roles';
@@ -271,6 +272,8 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           />
         )}
         <InvitationsSection serverId={server.id} canManage={hasPermission(permissions, CREATE_INVITE)} />
+        {/* Any member chooses how the server notifies them (SCRUM-77, SCRUM-78). */}
+        <ServerNotificationButton serverId={server.id} serverName={server.name} />
         {/* The owner who is the only member has nobody to transfer the server to, so "Abandonar"
             would be a dead end (CA2 of "Abandonar servidor": transfer or delete first). */}
         {(!isOwner || members.length > 1) && (
