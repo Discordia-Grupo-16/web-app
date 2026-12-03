@@ -56,7 +56,7 @@ describe('VoiceCallGrid', () => {
     });
 
     it.each([
-        // participants, panel, template: the columns and the width come from bestGridLayout (C9).
+        // participants, panel, template: the columns and the width come from bestGridLayout.
         [1, [1200, 700], 'repeat(1, 1200px)'],
         [3, [1200, 700], 'repeat(2, 596px)'],
         [8, [1200, 700], 'repeat(3, 394px)'],
@@ -99,7 +99,7 @@ describe('VoiceCallGrid', () => {
         expect(highlighted()).toEqual(['AAna']);
     });
 
-    it('marks nobody who is muted as speaking, even if the room says so (S8)', () => {
+    it('marks nobody who is muted as speaking, even if the room says so', () => {
         const muted = [view(ANA_ID, 'Ana', { muted: true })];
         render(
             <VoiceContext.Provider value={voiceValue()}>

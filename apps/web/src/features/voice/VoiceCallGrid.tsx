@@ -45,7 +45,7 @@ export const VoiceCallGrid = ({ participants }: { participants: ChannelParticipa
                     <VoiceTile
                         key={p.userId}
                         participant={p}
-                        // Muted never shows as speaking: the server takes ~0.5 s to notice a fresh mute (S8).
+                        // Muted never shows as speaking: the server takes ~0.5 s to notice a fresh mute.
                         speaking={!p.muted && speakingIds.has(p.userId)}
                         locallyMuted={locallyMuted.has(p.userId)}
                         // The handler is the controller's, stable: wrapping it per tile would break the memo.

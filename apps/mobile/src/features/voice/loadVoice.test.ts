@@ -29,7 +29,7 @@ describe('loadVoice', () => {
     expect(mockCreateLivekitAdapter).not.toHaveBeenCalled();
   });
 
-  it('returns the LiveKit adapter and the CameraVideo in a development build (C7)', () => {
+  it('returns the LiveKit adapter and the CameraVideo in a development build', () => {
     mockIsRunningInExpoGo.mockReturnValue(false);
     const { loadVoice } = loadFresh();
 

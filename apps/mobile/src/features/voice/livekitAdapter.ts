@@ -34,7 +34,7 @@ import {
 } from '@discordia/core';
 
 // Events after which the list of the call can change: who is in the room, who has an active microphone
-// and whose camera can be shown (C3).
+// and whose camera can be shown.
 const SNAPSHOT_EVENTS = [
   RoomEvent.Connected,
   RoomEvent.Reconnected,
@@ -98,7 +98,7 @@ export interface CameraTrackRef {
   source: Track.Source;
 }
 
-// The core adapter plus what only this app draws with: the camera of a participant (C5).
+// The core adapter plus what only this app draws with: the camera of a participant.
 export type LivekitVoiceAdapter = VoiceRoomAdapter & {
   cameraTrackRef(userId: string): CameraTrackRef | undefined;
 };
@@ -204,7 +204,7 @@ export const createLivekitAdapter = (): LivekitVoiceAdapter => {
 
   const createRoom = (): Room => {
     // adaptiveStream: each one downloads the quality of the size at which it shows the video, and nothing
-    // if it does not show it. dynacast: whoever publishes stops encoding what nobody asks for (C14).
+    // if it does not show it. dynacast: whoever publishes stops encoding what nobody asks for.
     const next = new Room({ adaptiveStream: true, dynacast: true });
     const seen = new Map<string, number>();
     const emitSnapshot = () => {

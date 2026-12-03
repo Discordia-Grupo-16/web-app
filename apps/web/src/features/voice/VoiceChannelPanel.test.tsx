@@ -104,7 +104,7 @@ describe('VoiceChannelPanel', () => {
         expect(screen.queryByRole('button', { name: 'Unirse' })).not.toBeInTheDocument();
     });
 
-    it('draws the call as a grid of tiles, not as the list of rows (SCRUM-59, C8)', () => {
+    it('draws the call as a grid of tiles, not as the list of rows (SCRUM-59)', () => {
         vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connectedTo(general) }));
         render(<VoiceChannelPanel channel={general} canJoin />);
 
@@ -145,7 +145,7 @@ describe('VoiceChannelPanel', () => {
         expect(panel).toHaveClass('overflow-y-auto', '[scrollbar-gutter:stable]');
     });
 
-    it('lets the grid use the whole panel, without a maximum width (C9)', () => {
+    it('lets the grid use the whole panel, without a maximum width', () => {
         vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connectedTo(general) }));
         render(<VoiceChannelPanel channel={general} canJoin />);
 

@@ -3,7 +3,7 @@ import { bestGridLayout, MIN_TILE_WIDTH } from './gridColumns';
 
 const GAP = 8;
 
-describe('bestGridLayout (C9)', () => {
+describe('bestGridLayout', () => {
     describe('in a big panel (1200 x 700)', () => {
         it.each([
             // participants, columns, tile width in px

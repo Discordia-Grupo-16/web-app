@@ -10,7 +10,7 @@ export const tileWidth = (screenWidth: number, count: number) => {
   return Math.floor((screenWidth - SCREEN_PADDING - TILE_GAP * (columns - 1)) / columns);
 };
 
-// Horizontal (height = width * 3/4) with one or two people, vertical 3:4 (height = width * 4/3) from three (C9).
+// Horizontal (height = width * 3/4) with one or two people, vertical 3:4 (height = width * 4/3) from three.
 // Explicit because the children of a tile are absolute: with an aspect ratio alone,
 // a flex-wrap row stretches the tile to the height of the row, which is 0.
 export const tileHeight = (width: number, count: number) =>

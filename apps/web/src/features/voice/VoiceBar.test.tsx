@@ -262,7 +262,7 @@ describe('VoiceBar', () => {
             expect(screen.getByRole('button', { name: 'Activar cámara' })).toBeDisabled();
         });
 
-        it('is blocked, with the reason, while muted by a moderator (C1)', () => {
+        it('is blocked, with the reason, while muted by a moderator (ADR-0020)', () => {
             vi.mocked(useVoice).mockReturnValue(
                 voiceValue({ call: connected({ muted: true, serverMuted: true, serverMutedUntil: until }) }),
             );

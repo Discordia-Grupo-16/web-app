@@ -14,7 +14,7 @@ export interface GridLayout {
 // Between the best tile and a smaller one, more columns win while the tile loses less than this.
 const COLUMNS_TOLERANCE = 0.85;
 
-// The columns that make the tiles biggest in a panel of `width` x `height` (C9): for every number of
+// The columns that make the tiles biggest in a panel of `width` x `height`: for every number of
 // columns, the tile is as wide as the width allows or, if the rows do not fit in the height, as wide
 // as the height allows at 16:9. The widest tile sets the bar; among the numbers of columns that reach 85% of
 // it (and never go under the minimum), the one with more columns wins, so two people sit side by side.

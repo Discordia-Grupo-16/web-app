@@ -280,7 +280,7 @@ describe('VoiceBar and the camera (SCRUM-59, Video en llamada)', () => {
     expect(screen.getByRole('button', { name: VOICE_TEXTS.enableCamera })).toBeDisabled();
   });
 
-  it('blocks the camera of someone a moderator muted, and says why in the hint (C1)', async () => {
+  it('blocks the camera of someone a moderator muted, and says why in the hint (ADR-0020)', async () => {
     const until = '2099-01-01T15:30:00Z';
     jest.mocked(useVoice).mockReturnValue(
       voiceValue({ call: connected({ muted: true, serverMuted: true, serverMutedUntil: until }) }),

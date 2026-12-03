@@ -36,12 +36,12 @@ describe('tileWidth', () => {
 });
 
 describe('tileHeight', () => {
-  it.each([1, 2] as const)('is horizontal with %i tile(s): width * 3/4 (C9)', (count) => {
+  it.each([1, 2] as const)('is horizontal with %i tile(s): width * 3/4', (count) => {
     expect(tileHeight(368, count)).toBe(276);
     expect(tileHeight(180, count)).toBe(135);
   });
 
-  it.each([3, 8] as const)('is 3:4, vertical, with %i tiles (C9)', (count) => {
+  it.each([3, 8] as const)('is 3:4, vertical, with %i tiles', (count) => {
     expect(tileHeight(180, count)).toBe(240);
     expect(tileHeight(368, count)).toBe(491);
   });

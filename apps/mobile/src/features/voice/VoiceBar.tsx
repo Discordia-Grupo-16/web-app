@@ -52,7 +52,7 @@ export const VoiceBar = () => {
   const noMic = !call.micAvailable;
   const micDisabled = call.micPending || joining || call.serverMuted;
   const cameraDisabled = call.cameraPending || joining || call.serverMuted;
-  // The state of the own camera is the one of the local participant (C4).
+  // The state of the own camera is the one of the local participant.
   const cameraOn = call.participants.find((p) => p.isLocal)?.cameraOn ?? false;
   const micColor = noMic ? '#faa61a' : call.muted ? '#ed4245' : '#b9bbbe';
 

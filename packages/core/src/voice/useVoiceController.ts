@@ -186,7 +186,7 @@ export const useVoiceController = ({ adapter, requestToken, refreshPermissions: 
                 }
                 // LiveKit already unpublished the track; an answer of the microphone still in flight must not turn it on.
                 micRequestRef.current += 1;
-                // LiveKit unpublished the camera too (C1): a camera answer still in flight must not count.
+                // LiveKit unpublished the camera too (ADR-0020): a camera answer still in flight must not count.
                 cameraRequestRef.current += 1;
                 updateCall({ ...current, serverMuted: true, muted: true, micPending: false, cameraPending: false });
                 refreshPermissions(current.channel.id);
@@ -283,7 +283,7 @@ export const useVoiceController = ({ adapter, requestToken, refreshPermissions: 
                     participants: participantsRef.current,
                     serverMuted: false,
                     serverMutedUntil: null,
-                    // The camera always starts off, and nothing asks for it on joining (C11).
+                    // The camera always starts off, and nothing asks for it on joining.
                     cameraPending: false,
                     cameraProblem: null,
                 };
@@ -424,8 +424,8 @@ export const useVoiceController = ({ adapter, requestToken, refreshPermissions: 
             });
     }, [adapter, updateCall]);
 
-    // On the server it is a mute of the camera track; the microphone and the room are not touched (C2).
-    // Turning it on waits for its answer, like the microphone; a muted-by-moderator call cannot (C1).
+    // On the server it is a mute of the camera track; the microphone and the room are not touched.
+    // Turning it on waits for its answer, like the microphone; a muted-by-moderator call cannot (ADR-0020).
     const toggleCamera = useCallback(() => {
         const current = callRef.current;
         if (!adapter || current.status !== 'connected' || current.cameraPending || current.serverMuted) return;

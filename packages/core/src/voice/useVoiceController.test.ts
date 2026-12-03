@@ -135,7 +135,7 @@ describe('useVoiceController', () => {
             cameraPending: false,
             cameraProblem: null,
         });
-        // Nothing asks for the camera on joining (C11).
+        // Nothing asks for the camera on joining.
         expect(fake.adapter.enableCamera).not.toHaveBeenCalled();
 
         fake.emitParticipants([me]);
@@ -1479,7 +1479,7 @@ describe('useVoiceController', () => {
             expect(fake.adapter.disableCamera).not.toHaveBeenCalled();
         });
 
-        it('does nothing when muted by a moderator (C1)', async () => {
+        it('does nothing when muted by a moderator (ADR-0020)', async () => {
             fake.setCanPublish(false);
             const { result } = render();
             await joinAndWait(result, A);
@@ -1531,7 +1531,7 @@ describe('useVoiceController', () => {
             expect(result.current.value.call).toMatchObject({ status: 'disconnected', reason: 'connection_lost' });
         });
 
-        it('drops the pending camera when a moderator takes the right to publish away, and ignores the late answer (C1)', async () => {
+        it('drops the pending camera when a moderator takes the right to publish away, and ignores the late answer (ADR-0020)', async () => {
             const { result } = render();
             await joinReady(result);
             const camera = deferred<CameraResult>();
@@ -1557,7 +1557,7 @@ describe('useVoiceController', () => {
             expect(fake.adapter.enableCamera).not.toHaveBeenCalled();
         });
 
-        it('starts with the camera off after a cut and "Volver a unirse" (C11)', async () => {
+        it('starts with the camera off after a cut and "Volver a unirse"', async () => {
             const { result } = render();
             await joinReady(result);
             fake.emitParticipants([meWithCamera, ana]);

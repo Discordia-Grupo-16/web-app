@@ -55,7 +55,7 @@ describe('buildParticipantSnapshot', () => {
         ]);
     });
 
-    describe('cameraOn (SCRUM-59, C3)', () => {
+    describe('cameraOn (SCRUM-59)', () => {
         const cameraOf = (videoTrackPublications: VideoPublications) =>
             buildParticipantSnapshot(room(participant('me', 1, true, videoTrackPublications)), new Map())[0].cameraOn;
 

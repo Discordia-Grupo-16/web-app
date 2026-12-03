@@ -54,7 +54,7 @@ describe('VoiceCallGrid', () => {
     }
   });
 
-  it('marks who is speaking, and nobody who is muted (S8)', async () => {
+  it('marks who is speaking, and nobody who is muted', async () => {
     await render(
       <VoiceSpeakersContext.Provider value={new Set(['u1', 'u2'])}>
         <VoiceCallGrid participants={[view('u1', 'Ana'), view('u2', 'Beto', { muted: true })]} />

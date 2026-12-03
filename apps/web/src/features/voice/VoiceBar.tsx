@@ -46,7 +46,7 @@ export const VoiceBar = () => {
     const joining = attempt?.status === 'connecting';
     const noMic = !call.micAvailable;
     const micColor = noMic ? '#faa61a' : call.muted ? '#ed4245' : '#b9bbbe';
-    // The state of the own camera is the one of the local participant (C4).
+    // The state of the own camera is the one of the local participant.
     const cameraOn = call.participants.find((p) => p.isLocal)?.cameraOn ?? false;
     const cameraLabel = cameraOn ? VOICE_TEXTS.disableCamera : VOICE_TEXTS.enableCamera;
 

@@ -234,7 +234,7 @@ describe('VoiceProvider', () => {
   });
 
   describe('camera (SCRUM-59, Video en llamada)', () => {
-    it('does not cut the call while the camera permission dialog is open (C13)', async () => {
+    it('does not cut the call while the camera permission dialog is open', async () => {
       const adapter = makeAdapter();
       let answer: (result: 'ok') => void = () => undefined;
       jest.mocked(loadVoice).mockReturnValue(loaded(adapter));

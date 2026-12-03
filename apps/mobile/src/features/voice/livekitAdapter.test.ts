@@ -790,14 +790,14 @@ describe('createLivekitAdapter and the camera (SCRUM-59, Video en llamada)', () 
 
   afterEach(() => jest.useRealTimers());
 
-  it('creates the room with adaptiveStream and dynacast (C14)', async () => {
+  it('creates the room with adaptiveStream and dynacast', async () => {
     const { room } = await connected();
 
     expect(room.options).toEqual({ adaptiveStream: true, dynacast: true });
   });
 
   describe('the snapshot', () => {
-    it.each(['trackSubscribed', 'trackUnsubscribed'])('is sent again on %s, so cameraOn follows the track (C3)', async (event) => {
+    it.each(['trackSubscribed', 'trackUnsubscribed'])('is sent again on %s, so cameraOn follows the track', async (event) => {
       const { adapter, room } = await connected();
       const snapshots: VoiceParticipant[][] = [];
       adapter.onParticipantsChanged((s) => snapshots.push(s));

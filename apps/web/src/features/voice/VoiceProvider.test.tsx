@@ -92,7 +92,7 @@ describe('VoiceProvider', () => {
         expect(screen.getByTestId('speakers')).toHaveTextContent('me');
     });
 
-    it('gives the video context the cameraTrackRef of the adapter (SCRUM-59, C5)', () => {
+    it('gives the video context the cameraTrackRef of the adapter (SCRUM-59)', () => {
         const Reader = () => {
             const lookup = useContext(VoiceVideoContext);
             return <span data-testid="lookup">{lookup === adapter.cameraTrackRef ? 'the adapter' : 'another one'}</span>;

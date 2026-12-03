@@ -49,7 +49,7 @@ export type VoiceCall =
           micBlocked: boolean;
           muted: boolean;
           micPending: boolean; // true while the microphone is being turned on (permission prompt or device)
-          // The own camera is not here: it is the cameraOn of the local participant (C4).
+          // The own camera is not here: it is the cameraOn of the local participant.
           cameraPending: boolean; // true while the camera is being turned on or off
           cameraProblem: CameraProblem | null; // why the last attempt failed; null from the next one
           reconnecting: boolean; // true while LiveKit is reconnecting; false when it connects

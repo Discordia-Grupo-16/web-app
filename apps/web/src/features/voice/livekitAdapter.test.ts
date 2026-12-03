@@ -738,13 +738,13 @@ describe('createLivekitAdapter and the camera (SCRUM-59, Video en llamada)', () 
         vi.unstubAllGlobals();
     });
 
-    it('creates the room with adaptive stream and dynacast (C14)', async () => {
+    it('creates the room with adaptive stream and dynacast', async () => {
         const { room } = await connected();
 
         expect(room.options).toEqual({ adaptiveStream: true, dynacast: true });
     });
 
-    describe('the snapshot (C3)', () => {
+    describe('the snapshot', () => {
         it.each(['trackSubscribed', 'trackUnsubscribed'])('is sent again on %s, so the tile learns of the video', async (event) => {
             const { adapter, room } = await connected();
             const snapshots: VoiceParticipant[][] = [];

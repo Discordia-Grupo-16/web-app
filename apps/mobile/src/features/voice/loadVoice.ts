@@ -11,7 +11,7 @@ export interface LoadedVoice {
 let globalsRegistered = false;
 
 // LiveKit needs native WebRTC modules that Expo Go does not ship, so the voice modules (the adapter and
-// CameraVideo, which draws with them) are only required inside a development build (C7). registerGlobals
+// CameraVideo, which draws with them) are only required inside a development build. registerGlobals
 // runs once, before livekit-client is first loaded.
 export const loadVoice = (): LoadedVoice | null => {
   if (isRunningInExpoGo()) return null;

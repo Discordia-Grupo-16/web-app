@@ -8,7 +8,7 @@ export interface CameraVideoProps {
 }
 
 // The video of one camera. It lives apart from the tile because @livekit/react-native needs the native
-// modules, so loadVoice requires it only in a development build (C7).
+// modules, so loadVoice requires it only in a development build.
 export const CameraVideo = ({ trackRef, mirror }: CameraVideoProps) => (
   <VideoTrack
     trackRef={trackRef}
