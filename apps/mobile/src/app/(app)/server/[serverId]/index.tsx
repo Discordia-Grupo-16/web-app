@@ -16,6 +16,7 @@ import {
   PERMISSION_COPY,
   REPORT_TEXTS,
   UNAVAILABLE_USER_NAME,
+  VIEW_AUDIT_LOG,
   VIEW_CHANNEL,
   hasPermission,
   rolesOfMember,
@@ -31,6 +32,7 @@ import {
   type VoiceParticipant,
 } from '@discordia/core';
 import { voiceService } from '@/shared/api';
+import { AuditLogRow } from '@/features/auditLog';
 import { ChannelSection } from '@/features/channels';
 import { InvitationsSection } from '@/features/invitations';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
@@ -152,6 +154,7 @@ export default function ServerScreen() {
   // owner include). Without it the hook asks for nothing and nothing is drawn. Up here because a
   // hook cannot go after the early return.
   const canModerate = hasPermission(server?.my_permissions ?? NONE, MODERATE_MEMBERS);
+  const canViewAuditLog = hasPermission(server?.my_permissions ?? NONE, VIEW_AUDIT_LOG);
   const reportSummary = useReportSummary({ source: reportSource, serverId, enabled: canModerate });
   useLiveRefresh({ resources: ['reports'], serverId, refresh: reportSummary.reload });
   const scrollRef = useRef<ScrollView>(null);
@@ -318,13 +321,20 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
         </View>
         {/* The title is drawn here and not by any of its rows: they depend on different bits, and
             whoever may see only one of them still sees the section. */}
-        {canModerate && (
+        {(canModerate || canViewAuditLog) && (
           <View>
             <SectionHeader title={REPORT_TEXTS.sectionTitle} canManage={false} onAdd={() => {}} />
-            <ReportsSection
-              pendingGroups={reportSummary.pendingGroups}
-              onOpen={() => router.push({ pathname: '/server/[serverId]/reports', params: { serverId: server.id } })}
-            />
+            {canModerate && (
+              <ReportsSection
+                pendingGroups={reportSummary.pendingGroups}
+                onOpen={() => router.push({ pathname: '/server/[serverId]/reports', params: { serverId: server.id } })}
+              />
+            )}
+            {canViewAuditLog && (
+              <AuditLogRow
+                onOpen={() => router.push({ pathname: '/server/[serverId]/audit-log', params: { serverId: server.id } })}
+              />
+            )}
           </View>
         )}
         {/* Not part of the spinner above: the bans only start loading once the server says
