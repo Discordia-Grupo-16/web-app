@@ -1,4 +1,5 @@
 import type { PendingErrorCode } from './chatStore';
+import type { RejectedMessage } from './realtimeContext';
 
 // The server's error.message is not shown as is: these are the UI texts.
 export const ERROR_TEXTS: Record<PendingErrorCode, string> = {
@@ -7,16 +8,18 @@ export const ERROR_TEXTS: Record<PendingErrorCode, string> = {
     DISCONNECTED: 'Se perdió la conexión.',
     FORBIDDEN: 'No tenés permiso para escribir en este canal.',
     CHANNEL_NOT_FOUND: 'Este canal ya no existe.',
-    // These two never stay as a failed message (see rejectionMessage), the record just has to be total.
+    MUTED: 'Estás silenciado en este servidor.',
+    // These three never stay as a failed message (see rejectionMessage), the record just has to be total.
     EMPTY_MESSAGE: 'No se puede enviar un mensaje vacío.',
     MESSAGE_TOO_LONG: 'El mensaje supera el límite de caracteres.',
+    TOO_MANY_MENTIONS: 'Un mensaje puede mencionar como máximo a 20 personas y 5 roles.',
 };
 
 // Text for a message the server rejected and that goes back to the composer instead of staying failed.
-export const rejectionMessage = (code: 'EMPTY_MESSAGE' | 'MESSAGE_TOO_LONG', maxLength: number): string =>
-    code === 'EMPTY_MESSAGE' ? ERROR_TEXTS.EMPTY_MESSAGE : `El mensaje supera el límite de ${maxLength} caracteres.`;
+export const rejectionMessage = (code: RejectedMessage['code'], maxLength: number): string =>
+    code === 'MESSAGE_TOO_LONG' ? `El mensaje supera el límite de ${maxLength} caracteres.` : ERROR_TEXTS[code];
 
-// Only transient failures can be retried; FORBIDDEN and CHANNEL_NOT_FOUND would fail again.
+// Only transient failures can be retried; FORBIDDEN, MUTED and CHANNEL_NOT_FOUND would fail again.
 export const isRetryable = (code: PendingErrorCode | undefined): boolean =>
     code === 'INTERNAL_ERROR' || code === 'TIMEOUT' || code === 'DISCONNECTED';
 
@@ -45,5 +48,22 @@ export const deleteErrorText = (error: unknown): string => {
             return 'Este mensaje ya no existe.';
         default:
             return 'No se pudo eliminar el mensaje.';
+    }
+};
+
+// Why a reaction was refused, from the HTTP status of the PUT or DELETE (SCRUM-49).
+export const reactionErrorText = (error: unknown): string => {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+    switch (status) {
+        case 400:
+            return 'Ese emoji no se puede usar.';
+        case 403:
+            return 'No tenés permiso para reaccionar en este canal.';
+        case 404:
+            return 'El mensaje ya no existe.';
+        case 409:
+            return 'Este mensaje ya tiene 20 emojis distintos.';
+        default:
+            return 'No se pudo reaccionar. Probá de nuevo.';
     }
 };

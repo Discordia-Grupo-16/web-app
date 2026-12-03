@@ -1,19 +1,36 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECT, PERMISSION_COPY, SEND_MESSAGES, UnreadContext, VIEW_CHANNEL } from '@discordia/core';
+import { CONNECT, MENTION_EVERYONE, PERMISSION_COPY, SEND_MESSAGES, UnreadContext, VIEW_CHANNEL } from '@discordia/core';
 import type { Channel, Server } from '@discordia/api';
 import { CurrentServerProvider } from '@/features/servers';
 import { serversService } from '@/shared/api';
 import { ChannelRoute } from './ChannelRoute';
 
-vi.mock('@/shared/api', () => ({ serversService: { getServer: vi.fn() } }));
+vi.mock('@/shared/api', () => ({
+    serversService: { getServer: vi.fn() },
+    // The members and roles are for the mentions (SCRUM-47); this test does not look at them.
+    membersService: { listMembers: vi.fn(async () => []) },
+    rolesService: { listRoles: vi.fn(async () => []) },
+}));
 // El chat real abre un socket: no es lo que este test mira.
 vi.mock('@/features/chat', () => ({
-    ChatPanel: ({ channelName, canSendMessages }: { channelName: string; canSendMessages: boolean }) => (
+    ChatPanel: ({
+        channelName,
+        canSendMessages,
+        mutedUntil,
+        canMentionEveryone,
+    }: {
+        channelName: string;
+        canSendMessages: boolean;
+        mutedUntil?: string | null;
+        canMentionEveryone?: boolean;
+    }) => (
         <>
             <p>chat de {channelName}</p>
             <div>{canSendMessages ? 'puede escribir' : PERMISSION_COPY.cannotSendMessage(channelName)}</div>
+            {mutedUntil && <div>silenciado hasta {mutedUntil}</div>}
+            <div>{canMentionEveryone ? 'puede mencionar a todos' : 'no puede mencionar a todos'}</div>
         </>
     ),
 }));
@@ -37,7 +54,7 @@ const channel = (id: string, name: string, type: Channel['type']): Channel => ({
     created_at: '2026-10-01T00:00:00Z',
 });
 
-const server = (myPermissions = VIEW_CHANNEL | SEND_MESSAGES | CONNECT): Server => ({
+const server = (myPermissions = VIEW_CHANNEL | SEND_MESSAGES | CONNECT, myMutedUntil: string | null = null): Server => ({
     id: 'srv',
     name: 'Discordia',
     description: null,
@@ -46,6 +63,7 @@ const server = (myPermissions = VIEW_CHANNEL | SEND_MESSAGES | CONNECT): Server 
     created_at: '2026-10-01T00:00:00Z',
     my_permissions: myPermissions,
     my_permission_names: [],
+    my_muted_until: myMutedUntil,
     channels: [channel('c1', 'general', 'text'), channel('c2', 'lobby', 'voice')],
     categories: [],
 });
@@ -90,6 +108,20 @@ describe('ChannelRoute', () => {
         expect(await screen.findByText('chat de general')).toBeInTheDocument();
         expect(screen.queryByText(/voz de/)).not.toBeInTheDocument();
     });
+
+    // Only a text channel has messages to be notified of (chat answers 400 for the others, SCRUM-78)
+    // or to search (SCRUM-50). Both share the header, and neither may push the other out.
+    it('offers the notifications and the search of a text channel in its header, and neither of a voice one', async () => {
+        renderAt('c1');
+        expect(await screen.findByRole('button', { name: 'Notificaciones del canal' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Buscar mensajes' })).toBeInTheDocument();
+        cleanup();
+
+        renderAt('c2');
+        await screen.findByText('voz de lobby en srv');
+        expect(screen.queryByRole('button', { name: 'Notificaciones del canal' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Buscar mensajes' })).not.toBeInTheDocument();
+    });
 });
 
 describe('ChannelRoute y SEND_MESSAGES', () => {
@@ -130,6 +162,59 @@ describe('ChannelRoute y SEND_MESSAGES', () => {
             expect(
                 screen.getByText(PERMISSION_COPY.cannotSendMessage('general')),
             ).toBeInTheDocument(),
+        );
+    });
+});
+
+describe('ChannelRoute y el silencio de un moderador (SCRUM-71)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('con el silencio vigente, bloquea el compositor aunque tenga SEND_MESSAGES y le pasa la hora', async () => {
+        const until = '2099-01-01T15:30:00Z';
+        vi.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | SEND_MESSAGES, until));
+
+        renderAt('c1');
+
+        expect(await screen.findByText(PERMISSION_COPY.cannotSendMessage('general'))).toBeInTheDocument();
+        expect(screen.getByText(`silenciado hasta ${until}`)).toBeInTheDocument();
+        expect(screen.queryByText('puede escribir')).not.toBeInTheDocument();
+    });
+
+    it('con el silencio vencido, el compositor se puede usar', async () => {
+        vi.mocked(serversService.getServer).mockResolvedValue(
+            server(VIEW_CHANNEL | SEND_MESSAGES, '2020-01-01T15:30:00Z'),
+        );
+
+        renderAt('c1');
+
+        expect(await screen.findByText('puede escribir')).toBeInTheDocument();
+        expect(screen.queryByText(/silenciado hasta/)).not.toBeInTheDocument();
+    });
+
+    it('libera el compositor solo cuando vence, sin que llegue nada del servidor', async () => {
+        const until = new Date(Date.now() + 1200).toISOString();
+        vi.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | SEND_MESSAGES, until));
+        renderAt('c1');
+        await screen.findByText(PERMISSION_COPY.cannotSendMessage('general'));
+
+        await waitFor(() => expect(screen.getByText('puede escribir')).toBeInTheDocument(), { timeout: 3000 });
+        expect(screen.queryByText(/silenciado hasta/)).not.toBeInTheDocument();
+    });
+
+    it('se silencia al llegar el aviso de permisos, sin cambiar de canal', async () => {
+        vi.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | SEND_MESSAGES));
+        renderAt('c1');
+        await screen.findByText('puede escribir');
+
+        vi.mocked(serversService.getServer).mockResolvedValue(
+            server(VIEW_CHANNEL | SEND_MESSAGES, '2099-01-01T15:30:00Z'),
+        );
+        document.dispatchEvent(new Event('visibilitychange'));
+
+        await waitFor(() =>
+            expect(screen.getByText(PERMISSION_COPY.cannotSendMessage('general'))).toBeInTheDocument(),
         );
     });
 });
@@ -210,5 +295,23 @@ describe('ChannelRoute y CONNECT (CA2 de SCRUM-51, Unirse a canal de voz de serv
 
             expect(setActiveChannel).not.toHaveBeenCalledWith('c2', true);
         });
+    });
+});
+
+describe('ChannelRoute y MENTION_EVERYONE (SCRUM-47)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('le pasa el permiso al chat, para ofrecer o no los roles y @everyone', async () => {
+        vi.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | SEND_MESSAGES | MENTION_EVERYONE));
+        renderAt('c1');
+        expect(await screen.findByText('puede mencionar a todos')).toBeInTheDocument();
+    });
+
+    it('sin el permiso, no', async () => {
+        vi.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | SEND_MESSAGES));
+        renderAt('c1');
+        expect(await screen.findByText('no puede mencionar a todos')).toBeInTheDocument();
     });
 });

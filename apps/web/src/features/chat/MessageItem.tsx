@@ -1,4 +1,27 @@
+import { useMemo, useState } from 'react';
+import type { MentionsDto, MessageAttachment } from '@discordia/api';
+import { EMPTY_MENTION_DIRECTORY, type MentionDirectory, type ReactionChip } from '@discordia/core';
+import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
+import { ReactionBar } from './ReactionBar';
+import { ReactionPicker } from './ReactionPicker';
+
+async function downloadFile(url: string, filename: string) {
+    try {
+        const res = await fetch(url);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+    } catch {
+        window.open(url, '_blank');
+    }
+}
 
 interface MessageItemProps {
     authorId: string;
@@ -20,6 +43,14 @@ interface MessageItemProps {
     onRequestDelete?: () => void;
     /** Why the last delete of this message failed. */
     deleteError?: string | null;
+    /** The reactions of the message (SCRUM-49), already summarised for the user. */
+    reactions?: ReactionChip[];
+    /** ADD_REACTIONS: shows "Reaccionar" and lets the user join others' chips. Their own never needs it. */
+    canAddReactions?: boolean;
+    /** Adds (`true`) or takes back the user's reaction. Absent on a message still being sent. */
+    onReact?: (emoji: string, reacted: boolean) => void;
+    /** Why the last reaction to this message failed. */
+    reactionError?: string | null;
     sending?: boolean;
     failed?: boolean;
     errorText?: string;
@@ -28,7 +59,18 @@ interface MessageItemProps {
     retryDisabled?: boolean;
     onDiscard?: () => void;
     onSelectAuthor?: () => void;
+    /** What `chat` resolved as mentions (SCRUM-47). Absent on a message still being sent. */
+    mentions?: MentionsDto | null;
+    /** Names for the marks, and who can be suggested while editing. */
+    mentionDirectory?: MentionDirectory;
+    /** MENTION_EVERYONE, for the suggestions while editing. */
+    canMentionEveryone?: boolean;
+    /** The message mentions the user: the row stands out (SCRUM-47). */
+    highlighted?: boolean;
+    attachments?: MessageAttachment[];
 }
+
+const NO_REACTIONS: ReactionChip[] = [];
 
 const AVATAR_COLORS = ['#7289da', '#43b581', '#faa61a', '#f47fff', '#f04747', '#00b0f4', '#747f8d', '#e67e22'];
 
@@ -60,6 +102,10 @@ export const MessageItem = ({
     canDelete = false,
     onRequestDelete,
     deleteError = null,
+    reactions = NO_REACTIONS,
+    canAddReactions = false,
+    onReact,
+    reactionError = null,
     sending = false,
     failed = false,
     errorText,
@@ -68,7 +114,19 @@ export const MessageItem = ({
     retryDisabled = false,
     onDiscard,
     onSelectAuthor,
+    mentions = null,
+    mentionDirectory = EMPTY_MENTION_DIRECTORY,
+    canMentionEveryone = false,
+    highlighted = false,
+    attachments,
 }: MessageItemProps) => {
+    const [lightbox, setLightbox] = useState<string | null>(null);
+    const mineEmojis = useMemo(
+        () => new Set(reactions.filter((chip) => chip.mine).map((chip) => chip.emoji)),
+        [reactions],
+    );
+    const canPick = canAddReactions && onReact !== undefined;
+
     const avatar = (
         <div
             className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-white font-bold select-none overflow-hidden"
@@ -85,9 +143,11 @@ export const MessageItem = ({
     return (
         <div
             className="group flex gap-4 px-4 py-1 hover:bg-black/5"
+            data-highlighted={highlighted || undefined}
             style={{
                 opacity: sending ? 0.5 : 1,
-                borderLeft: failed ? '2px solid #ed4245' : '2px solid transparent',
+                borderLeft: failed ? '2px solid #ed4245' : highlighted ? '2px solid #faa61a' : '2px solid transparent',
+                backgroundColor: highlighted ? 'rgba(250, 166, 26, 0.08)' : undefined,
             }}
             title={errorTitle}
         >
@@ -119,8 +179,9 @@ export const MessageItem = ({
                     {createdAt && (
                         <span className="text-xs" style={{ color: '#72767d' }}>{formatTime(createdAt)}</span>
                     )}
-                    {!editing && ((canEdit && onStartEdit) || (canDelete && onRequestDelete)) && (
+                    {!editing && (canPick || (canEdit && onStartEdit) || (canDelete && onRequestDelete)) && (
                         <span className="ml-auto flex gap-3">
+                            {canPick && <ReactionPicker mine={mineEmojis} onPick={onReact} />}
                             {canEdit && onStartEdit && (
                                 <button
                                     type="button"
@@ -152,17 +213,67 @@ export const MessageItem = ({
                         maxLength={maxLength}
                         onSave={onSaveEdit}
                         onCancel={onCancelEdit}
+                        mentionDirectory={mentionDirectory}
+                        canMentionEveryone={canMentionEveryone}
                     />
                 ) : (
                     /* Content comes from other users: always rendered as text, never as HTML. */
-                    <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
-                        {content}
-                        {editedAt && (
-                            <span className="ml-1 text-xs" style={{ color: '#72767d' }} title={formatFullDate(editedAt)}>
-                                (editado)
-                            </span>
+                    <>
+                        {content && (
+                            <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
+                                <MessageContent content={content} mentions={mentions} names={mentionDirectory.names} />
+                                {editedAt && (
+                                    <span className="ml-1 text-xs" style={{ color: '#72767d' }} title={formatFullDate(editedAt)}>
+                                        (editado)
+                                    </span>
+                                )}
+                            </p>
                         )}
-                    </p>
+                        {attachments && attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-1">
+                                {attachments.map((a, i) => (
+                                    a.contentType.startsWith('image/') ? (
+                                        <button key={i} type="button" onClick={() => setLightbox(a.url)}>
+                                            <img
+                                                src={a.url}
+                                                alt={a.filename}
+                                                className="max-h-60 max-w-xs rounded object-contain cursor-zoom-in"
+                                            />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onClick={() => void downloadFile(a.url, a.filename)}
+                                            className="flex items-center gap-1 px-3 py-2 rounded text-xs underline"
+                                            style={{ backgroundColor: '#2f3136', color: '#7289da' }}
+                                        >
+                                            📄 {a.filename}
+                                        </button>
+                                    )
+                                ))}
+                            </div>
+                        )}
+                        {lightbox && (
+                            <div
+                                className="fixed inset-0 z-50 flex items-center justify-center bg-black/80"
+                                onClick={() => setLightbox(null)}
+                            >
+                                <img
+                                    src={lightbox}
+                                    alt=""
+                                    className="max-h-[90vh] max-w-[90vw] rounded object-contain"
+                                    onClick={e => e.stopPropagation()}
+                                />
+                            </div>
+                        )}
+                    </>
+                )}
+                {onReact && (
+                    <ReactionBar chips={reactions} canAddReactions={canAddReactions} onToggle={onReact} />
+                )}
+                {reactionError && (
+                    <p role="alert" className="text-xs mt-1" style={{ color: '#ed4245' }}>{reactionError}</p>
                 )}
                 {deleteError && (
                     <p role="alert" className="text-xs mt-1" style={{ color: '#ed4245' }}>{deleteError}</p>
