@@ -5,8 +5,11 @@ import type { Incident } from '@discordia/api';
 import { IncidentBanner } from './IncidentBanner';
 
 const listOpenIncidents = vi.fn();
+const liveRefresh = vi.hoisted(() => ({ refresh: undefined as (() => void) | undefined }));
 vi.mock('@/shared/api', () => ({ publicIncidentService: { listOpenIncidents: (...args: unknown[]) => listOpenIncidents(...args) } }));
-vi.mock('@/shared/hooks/useLiveRefresh', () => ({ useLiveRefresh: vi.fn() }));
+vi.mock('@/shared/hooks/useLiveRefresh', () => ({
+    useLiveRefresh: (options: { refresh: () => void }) => { liveRefresh.refresh = options.refresh; },
+}));
 
 const incident = (id: string, overrides: Partial<Incident> = {}): Incident => ({
     id, title: `Incident ${id}`, description: `Details for ${id}`, type: 'outage', resolved: false,
@@ -33,7 +36,7 @@ describe('IncidentBanner', () => {
 
         expect(screen.getByRole('dialog')).toHaveTextContent('Details for 1');
         expect(screen.getByText('chat')).toBeInTheDocument();
-        await userEvent.click(screen.getByRole('dialog').querySelector('button')!);
+        await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar' }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
@@ -45,5 +48,18 @@ describe('IncidentBanner', () => {
         expect(screen.queryByRole('region', { name: 'Incidente: Incident 2' })).not.toBeInTheDocument();
         await userEvent.click(within(region).getByRole('button', { name: 'Cerrar aviso: Incident 1' }));
         await waitFor(() => expect(screen.queryByRole('region', { name: 'Incidente: Incident 1' })).not.toBeInTheDocument());
+    });
+
+    it('conserva los avisos visibles si falla una actualización', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        render(<IncidentBanner />);
+        expect(await screen.findByRole('region', { name: 'Incidente: Incident 1' })).toBeInTheDocument();
+
+        listOpenIncidents.mockRejectedValueOnce(new Error('network'));
+        liveRefresh.refresh?.();
+
+        expect(screen.getByRole('region', { name: 'Incidente: Incident 1' })).toBeInTheDocument();
+        await waitFor(() => expect(consoleError).toHaveBeenCalled());
+        consoleError.mockRestore();
     });
 });

@@ -59,6 +59,7 @@ describe('IncidentsPage', () => {
         await user.click(screen.getByRole('button', { name: 'Marcar resuelto' }));
         const dialog = screen.getByRole('dialog');
         expect(dialog).toHaveTextContent('API degraded');
+        expect(within(dialog).getByText("El incidente 'API degraded' se marcará como resuelto y no será visible para los usuarios de la app.")).toBeInTheDocument();
         await user.click(within(dialog).getByRole('button', { name: 'Marcar como resuelto' }));
 
         await screen.findByText('Incidente marcado como resuelto.');
