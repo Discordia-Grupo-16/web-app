@@ -19,7 +19,7 @@ export const IncidentBanner = () => {
         const controller = new AbortController();
         publicIncidentService.listOpenIncidents({ limit: 2 }, controller.signal)
             .then(({ data }) => setIncidents(data.filter((incident) => !incident.resolved).slice(0, 2)))
-            .catch((error: unknown) => { if (!isCancel(error)) setIncidents([]); });
+            .catch((error: unknown) => { if (!isCancel(error)) console.error('Failed to refresh incidents', error); });
         return () => controller.abort();
     }, []);
 
