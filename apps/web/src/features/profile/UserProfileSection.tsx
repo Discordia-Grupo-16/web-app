@@ -7,7 +7,7 @@ import { LogoutIcon } from "@discordia/ui";
 import { userService } from "@/shared/api";
 import { useLiveRefresh } from "@/shared/hooks/useLiveRefresh"
 
-export const UserProfileSection = () => {
+export const UserProfileSection = ({ onOpenPlatformStatus }: { onOpenPlatformStatus: () => void }) => {
     const [showProfile, setShowProfile] = useState(false)
     const [showEditModal, setShowEditModal] = useState(false)
     const [showSecurity, setShowSecurity] = useState(false)
@@ -43,6 +43,7 @@ export const UserProfileSection = () => {
                 onClose={() => setShowProfile(false)}
                 onEditProfile={() => setShowEditModal(true)}
                 onOpenSecurity={() => setShowSecurity(true)}
+                onOpenPlatformStatus={onOpenPlatformStatus}
             />
         }
         {showEditModal && (<UserProfileEditModal
