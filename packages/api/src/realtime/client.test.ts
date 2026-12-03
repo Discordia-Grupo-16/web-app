@@ -68,11 +68,14 @@ function baseConfig(overrides: Record<string, unknown> = {}) {
     };
 }
 
+const NO_MENTIONS = { userIds: [], roleIds: [], everyone: false };
+
 const ACK_FRAME = {
     type: 'message.ack',
     clientMessageId: 'cm-1',
     messageId: 'm-1',
     createdAt: '2026-01-01T00:00:00.000Z',
+    mentions: NO_MENTIONS,
 };
 
 beforeEach(() => {
@@ -266,14 +269,74 @@ describe('receiving', () => {
             channelId: 'c1',
             serverId: 's1',
             authorId: 'u1',
-            content: 'hi',
+            content: 'hi <@b>',
             createdAt: '2026-01-01T00:00:00.000Z',
             clientMessageId: 'cm-1',
+            mentions: { userIds: ['b'], roleIds: [], everyone: false },
         };
         socket.message(frame);
 
         expect(onCreated).toHaveBeenCalledWith(frame);
     });
+
+    it.each([
+        ['message.created', 'messageCreated', { channelId: 'c1', serverId: 's1', authorId: 'u1', content: 'hi', createdAt: '2026-01-01T00:00:00Z', clientMessageId: 'cm-1' }],
+        ['message.updated', 'messageUpdated', { channelId: 'c1', serverId: 's1', authorId: 'u1', content: 'hi', editedAt: '2026-01-01T00:00:00Z' }],
+        ['message.ack', 'ack', { clientMessageId: 'cm-1', createdAt: '2026-01-01T00:00:00Z' }],
+    ] as const)('completes a %s without mentions with the empty value instead of dropping it: an older chat sends none', async (type, event, rest) => {
+        const { client, socket } = await openClient();
+        const handler = vi.fn();
+        client.on(event, handler);
+
+        socket.message({ type, messageId: 'm-1', ...rest });
+        socket.message({ type, messageId: 'm-2', ...rest, mentions: { userIds: 'b' } });
+
+        expect(handler).toHaveBeenCalledTimes(2);
+        expect(handler).toHaveBeenNthCalledWith(1, { type, messageId: 'm-1', ...rest, mentions: NO_MENTIONS });
+        // A malformed value is no better than a missing one: the UI would break on it.
+        expect(handler).toHaveBeenNthCalledWith(2, { type, messageId: 'm-2', ...rest, mentions: NO_MENTIONS });
+    });
+
+    it('emits mention with the parsed frame', async () => {
+        const { client, socket } = await openClient();
+        const onMention = vi.fn();
+        client.on('mention', onMention);
+
+        const frame = {
+            type: 'mention',
+            messageId: 'm1',
+            channelId: 'c1',
+            serverId: 's1',
+            authorId: 'u1',
+            createdAt: '2026-11-28T12:00:00.123Z',
+        };
+        socket.message(frame);
+
+        expect(onMention).toHaveBeenCalledTimes(1);
+        expect(onMention).toHaveBeenCalledWith(frame);
+    });
+
+    it.each(['messageId', 'channelId', 'serverId', 'authorId', 'createdAt'])(
+        'drops a mention without %s: it cannot be placed, deduplicated, ordered or told apart from the own',
+        async (field) => {
+            const { client, socket } = await openClient();
+            const onMention = vi.fn();
+            client.on('mention', onMention);
+            const frame: Record<string, unknown> = {
+                type: 'mention',
+                messageId: 'm1',
+                channelId: 'c1',
+                serverId: 's1',
+                authorId: 'u1',
+                createdAt: '2026-11-28T12:00:00Z',
+            };
+            delete frame[field];
+
+            expect(() => socket.message(frame)).not.toThrow();
+
+            expect(onMention).not.toHaveBeenCalled();
+        },
+    );
 
     it('emits errorFrame on error, with and without details.maxLength', async () => {
         const { client, socket } = await openClient();
@@ -331,6 +394,7 @@ describe('receiving', () => {
             authorId: 'u1',
             content: 'corregido',
             editedAt: '2026-11-09T15:30:00.123Z',
+            mentions: { userIds: [], roleIds: ['r1'], everyone: true },
         };
         socket.message(frame);
 
@@ -436,6 +500,65 @@ describe('receiving', () => {
         expect(() => socket.message({ type: 'read-state.updated', userId: 'u1', states: 'c1' })).not.toThrow();
 
         expect(onReadState).not.toHaveBeenCalled();
+    });
+
+    const SETTING = {
+        scopeType: 'channel',
+        scopeId: 'c1',
+        serverId: 's1',
+        level: 'all',
+        muted: false,
+        updatedAt: '2026-11-29T12:00:00.000Z',
+    };
+
+    it('emits notificationSettingsUpdated with the parsed frame', async () => {
+        const { client, socket } = await openClient();
+        const onSettings = vi.fn();
+        client.on('notificationSettingsUpdated', onSettings);
+
+        const frame = { type: 'notification-settings.updated', setting: SETTING };
+        socket.message(frame);
+
+        expect(onSettings).toHaveBeenCalledTimes(1);
+        expect(onSettings).toHaveBeenCalledWith(frame);
+    });
+
+    it('emits a reset (level null, muted false) and a server setting: a DELETE is a setting too', async () => {
+        const { client, socket } = await openClient();
+        const onSettings = vi.fn();
+        client.on('notificationSettingsUpdated', onSettings);
+
+        const reset = { type: 'notification-settings.updated', setting: { ...SETTING, level: null } };
+        const server = {
+            type: 'notification-settings.updated',
+            setting: { ...SETTING, scopeType: 'server', scopeId: 's1', level: 'none', muted: true },
+        };
+        socket.message(reset);
+        socket.message(server);
+
+        expect(onSettings.mock.calls).toEqual([[reset], [server]]);
+    });
+
+    // Each case breaks one thing the client needs: the scope to key it by, the server to drop it with,
+    // the time to order it by, or the two values the highlight rule reads.
+    it.each([
+        ['no setting', undefined],
+        ['a setting that is not an object', 'c1'],
+        ['an unknown scopeType', { ...SETTING, scopeType: 'role' }],
+        ['no scopeId', { ...SETTING, scopeId: undefined }],
+        ['no serverId', { ...SETTING, serverId: undefined }],
+        ['no updatedAt', { ...SETTING, updatedAt: undefined }],
+        ['a muted that is not a boolean', { ...SETTING, muted: 'yes' }],
+        ['a level it does not know', { ...SETTING, level: 'loud' }],
+        ['no level (null is the value that inherits, a missing one is not)', { ...SETTING, level: undefined }],
+    ])('ignores a notification-settings.updated with %s', async (_case, setting) => {
+        const { client, socket } = await openClient();
+        const onSettings = vi.fn();
+        client.on('notificationSettingsUpdated', onSettings);
+
+        expect(() => socket.message({ type: 'notification-settings.updated', setting })).not.toThrow();
+
+        expect(onSettings).not.toHaveBeenCalled();
     });
 
     it('delivers an invalidate with a resource it does not know: filtering is the subscriber\'s job', async () => {

@@ -1,19 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { CheckCheck, Plus } from 'lucide-react';
+import { BellOff, CheckCheck, Plus } from 'lucide-react';
 import { serversService } from '@/shared/api';
 import type { Server } from '@discordia/api';
-import { useMarkAllRead, useServerUnread } from '@discordia/core';
+import { useMarkAllRead, useServerNotificationSetting, useServerUnread } from '@discordia/core';
 import { CreateServerModal } from './CreateServerModal';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 
 // What is unread in a server, over its icon. The one open is skipped: the channel list already says it.
+// With the level `all` and no mentions, the highlight is a red dot where the count would go (SCRUM-78).
+// A muted server gets the crossed bell, and keeps the white mark when it has news (SCRUM-77).
 const ServerUnreadMarks = ({ server, isCurrent }: { server: Server; isCurrent: boolean }) => {
-    const { unread, mentionCount } = useServerUnread(server.id);
-    if (!unread) return null;
+    const { unread, mentionCount, highlight } = useServerUnread(server.id);
+    const { muted } = useServerNotificationSetting(server.id);
     return (
         <>
-            {!isCurrent && (
+            {muted && (
+                <span
+                    role="img"
+                    aria-label={`El servidor ${server.name} está silenciado`}
+                    className="absolute flex items-center justify-center rounded-full"
+                    style={{ background: '#202225', color: '#b9bbbe', left: -4, bottom: -4, width: 18, height: 18 }}
+                >
+                    <BellOff size={11} />
+                </span>
+            )}
+            {unread && !isCurrent && (
                 <span
                     role="img"
                     aria-label={`Mensajes sin leer en el servidor ${server.name}`}
@@ -21,7 +33,7 @@ const ServerUnreadMarks = ({ server, isCurrent }: { server: Server; isCurrent: b
                     style={{ background: '#fff', left: -4, top: '50%', transform: 'translateY(-50%)' }}
                 />
             )}
-            {mentionCount > 0 && (
+            {unread && mentionCount > 0 && (
                 <span
                     role="img"
                     aria-label={`${mentionCount} ${mentionCount === 1 ? 'mención sin leer' : 'menciones sin leer'} en el servidor ${server.name}`}
@@ -30,6 +42,14 @@ const ServerUnreadMarks = ({ server, isCurrent }: { server: Server; isCurrent: b
                 >
                     {mentionCount}
                 </span>
+            )}
+            {unread && mentionCount === 0 && highlight && (
+                <span
+                    role="img"
+                    aria-label={`Mensajes nuevos en el servidor ${server.name}`}
+                    className="absolute rounded-full"
+                    style={{ background: '#ed4245', right: -2, bottom: -2, width: 10, height: 10 }}
+                />
             )}
         </>
     );

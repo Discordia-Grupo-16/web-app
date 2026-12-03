@@ -4,16 +4,23 @@ import {
   NONE,
   PERMISSION_COPY,
   ROLE_DELETION_TEXTS,
+  ROLE_REORDER_TEXTS,
+  byHierarchy,
+  canManageRole,
   canOfferRoleDeletion,
+  roleColor,
   useRoleDeletion,
+  useRoleReorder,
   type RoleDeletionActor,
 } from '@discordia/core';
+import { ShieldIcon } from '@discordia/ui';
 import type { Role, ServerMember } from '@discordia/api';
 import { rolesService } from '@/shared/api';
 import { SectionHeader } from '@/shared/ui/SectionHeader';
 import { CreateRoleModal } from './CreateRoleModal';
 import { DeleteRoleDialog } from './DeleteRoleDialog';
 import { EditRolePermissionsModal } from './EditRolePermissionsModal';
+import { ReorderRolesModal } from './ReorderRolesModal';
 import { RoleMembersModal } from './RoleMembersModal';
 
 interface RolesSectionProps {
@@ -29,6 +36,8 @@ interface RolesSectionProps {
   onRoleDeleted?: (roleId: string) => void;
   onRolesReloaded?: (roles: Role[]) => void;
   onServerGone?: () => void;
+  /** The roles in their new order, after "Reordenar roles" saved (SCRUM-65). */
+  onRolesReordered?: (roles: Role[]) => void;
 }
 
 const NOBODY: RoleDeletionActor = { isOwner: false, permissions: NONE, roles: [] };
@@ -46,6 +55,7 @@ export function RolesSection({
   onRoleDeleted = ignore,
   onRolesReloaded = ignore,
   onServerGone = ignore,
+  onRolesReordered = ignore,
 }: RolesSectionProps) {
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
@@ -59,6 +69,15 @@ export function RolesSection({
     onRolesReloaded,
     onServerGone,
   });
+  const reorder = useRoleReorder({
+    source: rolesService,
+    serverId,
+    actor,
+    roles,
+    onReordered: onRolesReordered,
+    onRolesReloaded,
+    onServerGone,
+  });
   // A modal open on a role that someone else deleted says so instead of acting on it.
   const isGone = (role: Role) => !roles.some(r => r.id === role.id);
   // A 404 from the role modal: the list is out of date. A server that is gone is handled by
@@ -69,17 +88,28 @@ export function RolesSection({
 
   return (
     <>
-      <SectionHeader title="Roles" canManage={canManage} onAdd={() => setShowCreateRole(true)} />
+      <SectionHeader
+        title="Roles"
+        canManage={canManage}
+        onAdd={() => setShowCreateRole(true)}
+        extra={
+          reorder.canOpen
+            ? { label: ROLE_REORDER_TEXTS.action, accessibilityLabel: ROLE_REORDER_TEXTS.title, onPress: reorder.open }
+            : undefined
+        }
+      />
       {roles.length === 0 && (
         <Text className="text-[#72767d] text-xs px-1">Sin roles creados.</Text>
       )}
-      {roles.map(role => (
+      {/* The highest role first: dragging a role above another one makes it higher (SCRUM-65). */}
+      {byHierarchy(roles).map(role => (
         <View
           key={role.id}
-          className="bg-[#2c2f33] rounded-lg px-4 py-3 flex-row items-center"
+          className="bg-[#2c2f33] rounded-lg px-4 py-3 flex-row items-center gap-2"
         >
+          <ShieldIcon size={16} color={roleColor(role)} />
           <Text className="text-[#dcddde] text-sm flex-1" numberOfLines={1}>
-            🛡 {role.name}
+            {role.name}
             {role.is_default ? (
               <Text className="text-[#72767d] text-xs"> · {PERMISSION_COPY.defaultRoleBadge}</Text>
             ) : null}
@@ -98,7 +128,7 @@ export function RolesSection({
             </TouchableOpacity>
           )}
 
-          {canManage && (
+          {canManageRole(role, actor) && (
             <TouchableOpacity
               onPress={() => setEditingRole(role)}
               accessibilityLabel={PERMISSION_COPY.editRolePermissions(role.name)}
@@ -147,6 +177,16 @@ export function RolesSection({
           ownerId={ownerId}
           onClose={() => setViewingMembers(null)}
           roleGone={isGone(viewingMembers)}
+        />
+      )}
+
+      {reorder.state.stage !== 'closed' && (
+        <ReorderRolesModal
+          state={reorder.state}
+          onMove={reorder.move}
+          onSave={() => void reorder.save()}
+          onRetry={reorder.retry}
+          onCancel={reorder.cancel}
         />
       )}
 

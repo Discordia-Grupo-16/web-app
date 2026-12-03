@@ -35,6 +35,7 @@ import { voiceService } from '@/shared/api';
 import { AuditLogRow } from '@/features/auditLog';
 import { ChannelSection } from '@/features/channels';
 import { InvitationsSection } from '@/features/invitations';
+import { ServerNotificationButton } from '@/features/notifications';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { ReportSheet, ReportsSection } from '@/features/reports';
@@ -289,6 +290,12 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           }}
           onRolesReloaded={replaceRoles}
           onServerGone={() => router.back()}
+          onRolesReordered={reordered => {
+            replaceRoles(reordered);
+            // The roles of every member come ordered by position, and with them who is above
+            // whom.
+            reloadMembers();
+          }}
         />
         <View onLayout={event => (membersY.current = event.nativeEvent.layout.y)}>
           <OutgoingTransferNotice
@@ -305,6 +312,7 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             canManage={canManageRoles}
             canKick={hasPermission(permissions, KICK_MEMBERS)}
             canBan={canBan}
+            canModerate={hasPermission(permissions, MODERATE_MEMBERS)}
             onRolesChange={setMemberRoles}
             onMemberKicked={removeMember}
             onMemberBanned={userId => {
@@ -312,11 +320,13 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
               // Without this the new ban would only show up with the next poll.
               reloadBans();
             }}
+            onMuteChanged={reloadMembers}
             renderMemberActions={renderMemberActions}
             onStale={() => {
               reloadRoles();
               reloadMembers();
             }}
+            actor={roleDeletionActor}
           />
         </View>
         {/* The title is drawn here and not by any of its rows: they depend on different bits, and
@@ -349,6 +359,8 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           />
         )}
         <InvitationsSection serverId={server.id} canManage={hasPermission(permissions, CREATE_INVITE)} />
+        {/* Any member chooses how the server notifies them (SCRUM-77, SCRUM-78). */}
+        <ServerNotificationButton serverId={server.id} serverName={server.name} />
         {/* The owner who is the only member has nobody to transfer the server to, so "Abandonar"
             would be a dead end (CA2 of "Abandonar servidor": transfer or delete first). */}
         {(!isOwner || members.length > 1) && (

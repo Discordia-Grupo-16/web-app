@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { Hash } from 'lucide-react';
 import type { User } from '@discordia/api';
-import type { ChatMessage, PendingMessage } from '@discordia/core';
+import type { ChatMessage, MentionDirectory, PendingMessage } from '@discordia/core';
 import {
     authorView,
     deleteErrorText,
+    EMPTY_MENTION_DIRECTORY,
     ERROR_TEXTS,
     isRetryable,
+    mentionsMe,
     reactionErrorText,
     reactionSummary,
     usePublicProfiles,
@@ -47,6 +49,10 @@ interface MessageListProps {
     onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
     /** Opens the report dialog for someone else's message. Without it, no message offers "Reportar". */
     onReportMessage?: (message: ChatMessage) => void;
+    /** Names for the marks, the user's roles and who can be suggested while editing (SCRUM-47). */
+    mentionDirectory?: MentionDirectory;
+    /** MENTION_EVERYONE, for the suggestions while editing. */
+    canMentionEveryone?: boolean;
 }
 
 const STICK_TO_BOTTOM_PX = 100;
@@ -77,6 +83,8 @@ export const MessageList = ({
     canAddReactions,
     onReact,
     onReportMessage,
+    mentionDirectory = EMPTY_MENTION_DIRECTORY,
+    canMentionEveryone = false,
 }: MessageListProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const nearBottomRef = useRef(true);
@@ -249,6 +257,12 @@ export const MessageList = ({
                                         : undefined
                                 }
                                 onSelectAuthor={() => openProfile(message.authorId)}
+                                mentions={message.mentions}
+                                mentionDirectory={mentionDirectory}
+                                canMentionEveryone={canMentionEveryone}
+                                highlighted={
+                                    currentUser !== null && mentionsMe(message, currentUser.id, mentionDirectory.myRoleIds)
+                                }
                             />
                         );
                     })}
@@ -267,6 +281,7 @@ export const MessageList = ({
                             onRetry={isRetryable(message.errorCode) ? () => onRetry(message.clientMessageId) : undefined}
                             retryDisabled={!canRetry}
                             onDiscard={() => onDiscard(message.clientMessageId)}
+                            mentionDirectory={mentionDirectory}
                         />
                     ))}
                 </>

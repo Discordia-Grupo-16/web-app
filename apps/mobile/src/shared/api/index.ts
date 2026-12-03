@@ -7,6 +7,7 @@ import {
   createMembersService,
   createMfaService,
   createMessagesService,
+  createNotificationSettingsService,
   createReadStatesService,
   createReportsService,
   createAuditLogService,
@@ -40,6 +41,7 @@ export const membersService = createMembersService(api);
 export const invitationsService = createInvitationsService(api);
 export const voiceService = createVoiceService(api);
 export const readStatesService = createReadStatesService(api);
+export const notificationSettingsService = createNotificationSettingsService(api);
 export const messagesService = createMessagesService(api);
 export const ownershipService = createOwnershipService(api);
 export const reportsService = createReportsService(api);

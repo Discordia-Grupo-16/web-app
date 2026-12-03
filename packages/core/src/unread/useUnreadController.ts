@@ -14,7 +14,7 @@ export const MARK_READ_GROUP_MS = 1000;
 
 /**
  * Joining a server sends two notices in a row (`servers` and then `permissions`): waiting this long
- * turns them into a single request.
+ * turns them into a single request. The other reasons to load again wait the same.
  */
 export const ACCESS_RELOAD_GROUP_MS = 300;
 
@@ -22,7 +22,7 @@ export const ACCESS_RELOAD_GROUP_MS = 300;
  * The notices that change which channels the user can see. The state loaded before them is missing
  * the channels of a server just joined (with all their history), or keeps those of one just left.
  */
-const ACCESS_RESOURCES: readonly string[] = ['servers', 'permissions'];
+export const ACCESS_RESOURCES: readonly string[] = ['servers', 'permissions'];
 
 export interface UnreadControllerOptions {
     service: Pick<ReadStatesService, 'getUnread' | 'markRead' | 'markAllRead'>;
@@ -42,6 +42,8 @@ export const useUnreadController = ({ service, userId, logger }: UnreadControlle
     const subscribeReads = realtime?.onReadStateUpdated;
     const subscribeReconnects = realtime?.onReconnect;
     const subscribeInvalidates = realtime?.onInvalidate;
+    const subscribeMentions = realtime?.onMention;
+    const subscribeSettings = realtime?.onNotificationSettingsUpdated;
 
     const [state, dispatch] = useReducer(unreadReducer, initialUnreadState);
 
@@ -124,11 +126,36 @@ export const useUnreadController = ({ service, userId, logger }: UnreadControlle
         };
     }, [userId, load]);
 
+    const scheduleReload = useCallback(() => {
+        if (reloadTimer.current !== null) return;
+        reloadTimer.current = setTimeout(() => {
+            reloadTimer.current = null;
+            void load();
+        }, ACCESS_RELOAD_GROUP_MS);
+    }, [load]);
+    useEffect(
+        () => () => {
+            if (reloadTimer.current !== null) {
+                clearTimeout(reloadTimer.current);
+                reloadTimer.current = null;
+            }
+        },
+        [userId],
+    );
+
+    // Only an answer says a channel's notification level (SCRUM-78), and it lists only the channels
+    // that had messages. Until a channel that got its first one since is loaded, it highlights nothing.
+    const levelUnknown = useCallback(
+        (channelId: string) => !stateRef.current.byChannel[channelId]?.notificationLevel,
+        [],
+    );
+
     useEffect(() => {
         if (!userId || !subscribeMessages || !subscribeReads || !subscribeReconnects) return;
 
         const offMessages = subscribeMessages((frame) => {
             const open = active.current.channelId === frame.channelId && active.current.visible;
+            if (frame.authorId !== userId && levelUnknown(frame.channelId)) scheduleReload();
             dispatch({ type: 'messageCreated', frame, me: userId, suppress: open });
             if (open && frame.authorId !== userId) scheduleReport();
         });
@@ -141,28 +168,33 @@ export const useUnreadController = ({ service, userId, logger }: UnreadControlle
             offReads();
             offReconnects();
         };
-    }, [userId, subscribeMessages, subscribeReads, subscribeReconnects, scheduleReport, load]);
+    }, [userId, subscribeMessages, subscribeReads, subscribeReconnects, scheduleReport, scheduleReload, levelUnknown, load]);
+
+    // A mention lights the channel's counter at once (SCRUM-47). The ones that went by while the socket
+    // was down come back in the mentionCount of the reload that follows the reconnection.
+    useEffect(() => {
+        if (!userId || !subscribeMentions) return;
+        return subscribeMentions((frame) => {
+            const open = active.current.channelId === frame.channelId && active.current.visible;
+            if (frame.authorId !== userId && levelUnknown(frame.channelId)) scheduleReload();
+            dispatch({ type: 'mention', frame, me: userId, suppress: open });
+        });
+    }, [userId, subscribeMentions, scheduleReload, levelUnknown]);
+
+    // A changed setting can change the level of many channels, and only chat resolves it (SCRUM-78).
+    useEffect(() => {
+        if (!userId || !subscribeSettings) return;
+        return subscribeSettings(() => scheduleReload());
+    }, [userId, subscribeSettings, scheduleReload]);
 
     // Messages only say what happens from now on: what a server already had when the user joined it
     // comes from the server. Without this, a new member saw its history as read until a reload.
     useEffect(() => {
         if (!userId || !subscribeInvalidates) return;
-        const off = subscribeInvalidates((frame) => {
-            if (!frame.resources.some((resource) => ACCESS_RESOURCES.includes(resource))) return;
-            if (reloadTimer.current !== null) return;
-            reloadTimer.current = setTimeout(() => {
-                reloadTimer.current = null;
-                void load();
-            }, ACCESS_RELOAD_GROUP_MS);
+        return subscribeInvalidates((frame) => {
+            if (frame.resources.some((resource) => ACCESS_RESOURCES.includes(resource))) scheduleReload();
         });
-        return () => {
-            off();
-            if (reloadTimer.current !== null) {
-                clearTimeout(reloadTimer.current);
-                reloadTimer.current = null;
-            }
-        };
-    }, [userId, subscribeInvalidates, load]);
+    }, [userId, subscribeInvalidates, scheduleReload]);
 
     // Whatever loads or arrives for the channel the user is looking at is read as it comes.
     useEffect(() => {
@@ -194,5 +226,8 @@ export const useUnreadController = ({ service, userId, logger }: UnreadControlle
         dispatch({ type: 'readStateUpdated', states: changed });
     }, [service]);
 
-    return useMemo(() => ({ state, setActiveChannel, markAllRead }), [state, setActiveChannel, markAllRead]);
+    return useMemo(
+        () => ({ state, setActiveChannel, markAllRead, reload: scheduleReload }),
+        [state, setActiveChannel, markAllRead, scheduleReload],
+    );
 };

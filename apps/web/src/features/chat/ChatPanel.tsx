@@ -1,4 +1,6 @@
-import { useAuth, useChannelMessages, type ChatMessage } from '@discordia/core';
+import { useMemo } from 'react';
+import type { Role, ServerMember } from '@discordia/api';
+import { splitMentions, useAuth, useChannelMessages, useMentionDirectory, type ChatMessage } from '@discordia/core';
 import { messagesService } from '@/shared/api';
 import { ConnectionBanner } from './ConnectionBanner';
 import { MessageComposer } from './MessageComposer';
@@ -9,22 +11,36 @@ interface ChatPanelProps {
     channelName: string;
     topic: string | null;
     canSendMessages: boolean;
+    /** Until when a moderator's mute lasts, if it is on: the composer says so (SCRUM-71). */
+    mutedUntil?: string | null;
     /** MANAGE_MESSAGES, resolved by `community`. The backend checks it too: this only shows the option. */
     canManageMessages: boolean;
     /** ADD_REACTIONS, resolved by `community`. The backend checks it too: this only shows the option. */
     canAddReactions: boolean;
     /** Opens the report dialog for someone else's message: the route owns the dialog. */
     onReportMessage?: (message: ChatMessage) => void;
+    /** MENTION_EVERYONE: roles and `@everyone` are suggested only with it (SCRUM-47). */
+    canMentionEveryone?: boolean;
+    /** The members and roles of the server: who can be mentioned, and the names of the marks. */
+    members?: ServerMember[];
+    roles?: Role[];
 }
+
+const NO_MEMBERS: ServerMember[] = [];
+const NO_ROLES: Role[] = [];
 
 export const ChatPanel = ({
     channelId,
     channelName,
     topic,
     canSendMessages,
+    mutedUntil = null,
     canManageMessages,
     canAddReactions,
     onReportMessage,
+    canMentionEveryone = false,
+    members = NO_MEMBERS,
+    roles = NO_ROLES,
 }: ChatPanelProps) => {
     const { user } = useAuth();
     const {
@@ -34,6 +50,17 @@ export const ChatPanel = ({
         hasMore, loadingMore, loadMoreError, loadMore,
         rejected, clearRejected,
     } = useChannelMessages(channelId);
+
+    // A message can mention someone who is no longer a member: their name is asked for too.
+    const mentionedIds = useMemo(
+        () => [
+            ...new Set(
+                messages.flatMap((m) => splitMentions(m.content, m.mentions).flatMap((s) => (s.kind === 'user' ? [s.id] : []))),
+            ),
+        ],
+        [messages],
+    );
+    const mentionDirectory = useMentionDirectory(members, roles, user, mentionedIds);
 
     // The caller keys this panel by channelId, so switching channels remounts it and resets
     // scroll position and the unsent draft. Keys here would be duplicated between siblings.
@@ -65,6 +92,8 @@ export const ChatPanel = ({
                 canAddReactions={canAddReactions}
                 onReact={setReaction}
                 onReportMessage={onReportMessage}
+                mentionDirectory={mentionDirectory}
+                canMentionEveryone={canMentionEveryone}
             />
             <MessageComposer
                 channelName={channelName}
@@ -75,6 +104,9 @@ export const ChatPanel = ({
                 rejected={rejected}
                 onRejectedHandled={clearRejected}
                 canSendMessages={canSendMessages}
+                mutedUntil={mutedUntil}
+                mentionDirectory={mentionDirectory}
+                canMentionEveryone={canMentionEveryone}
             />
         </div>
     );

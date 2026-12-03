@@ -28,6 +28,7 @@ const msg = (id: string): MessageDto => ({
     clientMessageId: `client-${id}`,
     reactions: [],
     reactionsVersion: 0,
+    mentions: { userIds: [], roleIds: [], everyone: false },
 });
 
 function fakeService(overrides: { searchMessages?: Mock } = {}): SearchMessagesService {
