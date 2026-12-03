@@ -48,6 +48,7 @@ export default function AppLayout() {
             <View className="flex-1 bg-[#23272a]">
               {/* On top of every screen with a session, like the web: a transfer waits wherever the user is. */}
               <IncomingTransferBanner />
+              <IncidentBanner />
               <Stack
                 screenOptions={{
                   headerStyle: { backgroundColor: '#2f3136' },

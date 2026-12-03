@@ -18,6 +18,7 @@ export const RealtimeOutlet = () => (
                 <VoiceProvider>
                     <div className="flex flex-col h-screen">
                         <IncomingTransferBanner />
+                        <IncidentBanner />
                         <div className="flex-1 min-h-0 overflow-auto">
                             <Outlet />
                         </div>
