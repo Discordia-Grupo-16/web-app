@@ -41,8 +41,8 @@ export const REPORT_TEXTS = {
     network: 'No hay conexión. Reintentá',
     service: 'No se pudo enviar el reporte. Reintentá',
 
-    sectionTitle: 'Reportes',
-    pendingItem: 'Pendientes',
+    sectionTitle: 'Moderación',
+    pendingItem: 'Reportes',
     pageTitle: 'Reportes pendientes',
     pendingBadge: (n: number) => `${reports(n)} pendientes`,
     empty: 'No hay reportes pendientes',

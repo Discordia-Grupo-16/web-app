@@ -206,7 +206,7 @@ describe('la pantalla del servidor: reportes (Reportar mensaje o usuario)', () =
 
     await renderScreen(VIEW_CHANNEL | MODERATE_MEMBERS, 'owner');
 
-    const section = await screen.findByLabelText('Pendientes, 2 reportes pendientes');
+    const section = await screen.findByLabelText('Reportes, 2 reportes pendientes');
     await userEvent.setup().press(section);
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/server/[serverId]/reports', params: { serverId: 'srv' } });
   });
@@ -214,7 +214,7 @@ describe('la pantalla del servidor: reportes (Reportar mensaje o usuario)', () =
   it('sin MODERATE_MEMBERS no hay sección ni se pide el contador', async () => {
     await renderScreen(VIEW_CHANNEL, 'owner');
 
-    expect(screen.queryByText('Reportes')).toBeNull();
+    expect(screen.queryByText('Moderación')).toBeNull();
     expect(reportSource.getPendingGroupCount).not.toHaveBeenCalled();
   });
 });

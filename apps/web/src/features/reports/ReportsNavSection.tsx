@@ -10,7 +10,7 @@ interface ReportsNavSectionProps {
     active: boolean;
 }
 
-/** The "Reportes" section of the server panel. Only drawn for moderators. */
+/** The "Moderación" section of the server panel, with the reports item. Only drawn for moderators. */
 export const ReportsNavSection = ({ serverId, pendingGroups, active }: ReportsNavSectionProps) => (
     <div className="mb-4">
         <div className="px-2 py-1">

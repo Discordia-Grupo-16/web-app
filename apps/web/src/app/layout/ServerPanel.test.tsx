@@ -406,7 +406,7 @@ describe('ServerPanel: reportes', () => {
 
         await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
 
-        const link = await screen.findByRole('link', { name: /Pendientes/ });
+        const link = await screen.findByRole('link', { name: /Reportes/ });
         expect(link).toHaveAttribute('href', '/servers/srv/reports');
         expect(await screen.findAllByLabelText('2 reportes pendientes')).toHaveLength(2);
         expect(reportSource.getPendingGroupCount).toHaveBeenCalledWith('srv');
@@ -415,7 +415,7 @@ describe('ServerPanel: reportes', () => {
     it('sin MODERATE_MEMBERS no hay sección ni contador, y no se pide nada', async () => {
         await renderPanel(VIEW_CHANNEL);
 
-        expect(screen.queryByRole('link', { name: /Pendientes/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Reportes/ })).not.toBeInTheDocument();
         expect(reportSource.getPendingGroupCount).not.toHaveBeenCalled();
     });
 

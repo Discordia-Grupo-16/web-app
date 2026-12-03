@@ -7,7 +7,7 @@ interface Props {
   onOpen: () => void;
 }
 
-/** The "Reportes" section of the server screen, with the counter. Only drawn for moderators. */
+/** The "Moderación" section of the server screen, with the reports item and its counter. Only drawn for moderators. */
 export function ReportsSection({ pendingGroups, onOpen }: Props) {
   const count = pendingGroups ?? 0;
   return (
