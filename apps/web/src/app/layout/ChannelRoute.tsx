@@ -10,6 +10,7 @@ import {
     canJoinVoice,
     hasPermission,
     useMarkChannelRead,
+    useMuteStatus,
 } from '@discordia/core';
 import { ChatPanel, SearchPanel } from '@/features/chat';
 import { ChannelNotificationButton } from '@/features/notifications';
@@ -29,6 +30,9 @@ export const ChannelRoute = () => {
     const { server } = useCurrentServer();
 
     const channel = server?.channels.find(c => c.id === channelId) ?? null;
+
+    // A moderator's mute (SCRUM-71). Nothing arrives when it ends, so the hook turns it off by itself.
+    const mute = useMuteStatus(server?.my_muted_until ?? null);
 
     // Reading is what the user does with a text channel in front of them: a voice channel has no
     // messages, and a hidden tab does not read what arrives.
@@ -98,7 +102,8 @@ export const ChannelRoute = () => {
                     channelId={channel.id}
                     channelName={channel.name}
                     topic={channel.topic}
-                    canSendMessages={hasPermission(server?.my_permissions ?? NONE, SEND_MESSAGES)}
+                    canSendMessages={hasPermission(server?.my_permissions ?? NONE, SEND_MESSAGES) && !mute.muted}
+                    mutedUntil={mute.until}
                     canManageMessages={hasPermission(server?.my_permissions ?? NONE, MANAGE_MESSAGES)}
                     canAddReactions={hasPermission(server?.my_permissions ?? NONE, ADD_REACTIONS)}
                     canMentionEveryone={hasPermission(server?.my_permissions ?? NONE, MENTION_EVERYONE)}

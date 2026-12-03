@@ -170,6 +170,7 @@ export interface NotificationSettingsUpdatedFrame {
 export type RealtimeErrorCode =
     | 'CHANNEL_NOT_FOUND'
     | 'FORBIDDEN'
+    | 'MUTED'
     | 'EMPTY_MESSAGE'
     | 'MESSAGE_TOO_LONG'
     /** More than 20 users or 5 roles mentioned in one message (SCRUM-47). Nothing was saved. */

@@ -6,6 +6,7 @@ import {
     ERROR_TEXTS,
     PERMISSION_COPY,
     exceedsMentionLimits,
+    formatMutedUntil,
     useMentionInput,
     type MentionDirectory,
     type RealtimeStatus,
@@ -24,6 +25,8 @@ interface MessageComposerProps {
     onRejectedHandled: () => void;
     /** SEND_MESSAGES, resolved by `community`. The backend checks it too: this only hides it. */
     canSendMessages: boolean;
+    /** The end of a moderator's mute while it is on (SCRUM-71): it takes the place of the permission's placeholder. */
+    mutedUntil?: string | null;
     /** Who can be mentioned and the names of the marks (SCRUM-47). Without it nothing is suggested. */
     mentionDirectory?: MentionDirectory;
     /** MENTION_EVERYONE: without it roles and `@everyone` are not suggested. The backend checks it too. */
@@ -42,6 +45,7 @@ export const MessageComposer = ({
     rejected,
     onRejectedHandled,
     canSendMessages,
+    mutedUntil = null,
     mentionDirectory = EMPTY_MENTION_DIRECTORY,
     canMentionEveryone = false,
 }: MessageComposerProps) => {
@@ -210,9 +214,11 @@ export const MessageComposer = ({
                     onKeyDown={handleKeyDown}
                     disabled={!canSendMessages}
                     placeholder={
-                        canSendMessages
-                            ? PERMISSION_COPY.sendMessage(channelName)
-                            : PERMISSION_COPY.cannotSendMessage(channelName)
+                        mutedUntil
+                            ? PERMISSION_COPY.mutedComposer(formatMutedUntil(mutedUntil))
+                            : canSendMessages
+                              ? PERMISSION_COPY.sendMessage(channelName)
+                              : PERMISSION_COPY.cannotSendMessage(channelName)
                     }
                     aria-autocomplete="list"
                     aria-expanded={input.suggestions.length > 0}
