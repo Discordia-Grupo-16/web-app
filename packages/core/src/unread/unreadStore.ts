@@ -1,4 +1,5 @@
-import type { ChannelUnread, MentionFrame, MessageCreatedFrame, ReadState } from '@discordia/api';
+import type { ChannelUnread, MentionFrame, MessageCreatedFrame, NotificationLevel, ReadState } from '@discordia/api';
+import { highlightOf } from '../notifications/highlight';
 
 export interface ChannelUnreadEntry {
     serverId: string;
@@ -21,6 +22,11 @@ export interface ChannelUnreadEntry {
     mentionsCountedThrough?: { at: string; id: string };
     /** The messages whose `mention` frame was already counted, so a repeated frame does not add again. */
     mentionedIds?: string[];
+    /**
+     * The level `chat` resolved for the channel (SCRUM-78). Only an answer brings it: absent for a
+     * channel that got its first message after the last load, until the next one.
+     */
+    notificationLevel?: NotificationLevel;
 }
 
 export interface UnreadState {
@@ -88,6 +94,7 @@ const fromServer = (item: ChannelUnread): ChannelUnreadEntry => ({
     unread: item.unread,
     mentionCount: item.mentionCount,
     mentionsCountedThrough: { at: item.lastMessageAt, id: item.lastMessageId },
+    notificationLevel: item.notificationLevel,
 });
 
 /** A channel the user caught up with has nothing pending: no longer unread, and no mentions. */
@@ -119,7 +126,8 @@ export const unreadReducer = (state: UnreadState, action: UnreadAction): UnreadS
                     continue;
                 }
                 const localIsNewer = comparePositions(lastOf(local), lastOf(served)) > 0;
-                const base = localIsNewer ? local : served;
+                // The level is the answer's even when the messages are not: no event carries one.
+                const base = localIsNewer ? { ...local, notificationLevel: served.notificationLevel } : served;
                 byChannel[item.channelId] = withRead(base, laterRead(local, served));
             }
             return { byChannel };
@@ -233,3 +241,44 @@ export const serverMentionCount = (state: UnreadState, serverId: string): number
 /** True while some channel is unread: it is what the "mark everything as read" action looks at. */
 export const hasAnyUnread = (state: UnreadState): boolean =>
     Object.values(state.byChannel).some((entry) => entry.unread);
+
+/** What a channel or a server shows (SCRUM-47 and SCRUM-78). */
+export interface UnreadIndicator {
+    /** Still counts with any level: silencing does not mark anything as read (CA1 of SCRUM-77). */
+    unread: boolean;
+    /**
+     * The mentions to show: those of a channel whose level highlights them, so a channel in `none`
+     * (or whose level is not known yet) shows 0. For a server, the sum of its channels.
+     */
+    mentionCount: number;
+    /** The red mark: the number, or a dot when `mentionCount` is 0 (level `all`). */
+    highlight: boolean;
+}
+
+const NO_INDICATOR: UnreadIndicator = { unread: false, mentionCount: 0, highlight: false };
+
+const indicatorOf = (entry: ChannelUnreadEntry | undefined): UnreadIndicator => {
+    if (!entry) return NO_INDICATOR;
+    const level = entry.notificationLevel;
+    const mentionCount = entry.unread ? entry.mentionCount : 0;
+    return {
+        unread: entry.unread,
+        mentionCount: level === 'mentions' || level === 'all' ? mentionCount : 0,
+        highlight: highlightOf({ level, unread: entry.unread, mentionCount }) === 'highlight',
+    };
+};
+
+export const channelIndicator = (state: UnreadState, channelId: string): UnreadIndicator =>
+    indicatorOf(state.byChannel[channelId]);
+
+/** A server is unread when any of its channels is, and highlighted when any of its channels is. */
+export const serverIndicator = (state: UnreadState, serverId: string): UnreadIndicator =>
+    Object.values(state.byChannel).reduce<UnreadIndicator>((total, entry) => {
+        if (entry.serverId !== serverId) return total;
+        const channel = indicatorOf(entry);
+        return {
+            unread: total.unread || channel.unread,
+            mentionCount: total.mentionCount + channel.mentionCount,
+            highlight: total.highlight || channel.highlight,
+        };
+    }, NO_INDICATOR);

@@ -1,4 +1,5 @@
 import type { MentionsDto, MessageAttachment, ReactionDto } from '../messages/types';
+import type { NotificationSetting } from '../notificationSettings/types';
 import type { VoiceRosterParticipant } from '../voice/types';
 
 export interface MessageSendFrame {
@@ -154,6 +155,18 @@ export interface ReadStateUpdatedFrame {
     states: ReadStateEntry[];
 }
 
+/**
+ * One of the user's notification settings changed, in this or another session (SCRUM-77, SCRUM-78).
+ * Like `read-state.updated` it carries the data, because the settings are `chat`'s own. A `DELETE`
+ * arrives as a setting with `level: null` and `muted: false`, which is the default. The client
+ * applies it only if `updatedAt` is newer than the one it has for that scope, and then asks
+ * `GET /users/me/unread` again, which brings the resolved `notificationLevel` of each channel.
+ */
+export interface NotificationSettingsUpdatedFrame {
+    type: 'notification-settings.updated';
+    setting: NotificationSetting;
+}
+
 export type RealtimeErrorCode =
     | 'CHANNEL_NOT_FOUND'
     | 'FORBIDDEN'
@@ -182,5 +195,6 @@ export type ServerFrame =
     | MentionFrame
     | InvalidateFrame
     | ReadStateUpdatedFrame
+    | NotificationSettingsUpdatedFrame
     | VoiceParticipantsUpdatedFrame
     | ErrorFrame;

@@ -488,6 +488,11 @@ export const useRealtimeController = ({
         [client],
     );
 
+    const onNotificationSettingsUpdated = useCallback<RealtimeContextValue['onNotificationSettingsUpdated']>(
+        (handler) => (client ? client.on('notificationSettingsUpdated', handler) : () => {}),
+        [client],
+    );
+
     const onReconnect = useCallback<RealtimeContextValue['onReconnect']>((handler) => {
         reconnectHandlers.current.add(handler);
         return () => {
@@ -499,12 +504,12 @@ export const useRealtimeController = ({
         () => ({
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onMention, onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
         }),
         [
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onMention, onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
         ],
     );
 

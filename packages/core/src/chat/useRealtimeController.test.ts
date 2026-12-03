@@ -175,6 +175,26 @@ describe('useRealtimeController', () => {
         expect(handler).toHaveBeenCalledWith(frame);
     });
 
+    it('onNotificationSettingsUpdated subscribes to the settings frames of the socket, and unsubscribes', () => {
+        const { result } = render();
+        const handler = vi.fn();
+        const frame = {
+            type: 'notification-settings.updated' as const,
+            setting: {
+                scopeType: 'server' as const, scopeId: 's1', serverId: 's1', level: 'all' as const, muted: false,
+                updatedAt: '2026-11-29T12:00:00Z',
+            },
+        };
+
+        const off = result.current.value.onNotificationSettingsUpdated(handler);
+        fake.emit('notificationSettingsUpdated', frame);
+        off();
+        fake.emit('notificationSettingsUpdated', frame);
+
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(handler).toHaveBeenCalledWith(frame);
+    });
+
     it('marks a server error on the oldest message waiting for an answer', () => {
         const { result } = render();
         act(() => result.current.value.send(CHANNEL, 'hola'));

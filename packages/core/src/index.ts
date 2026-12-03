@@ -48,3 +48,11 @@ export * from './unread/useUnreadController';
 export * from './unread/UnreadProvider';
 export * from './unread/useUnread';
 export * from './chat/useSearchMessages';
+
+export * from './notifications/highlight';
+export * from './notifications/settingsStore';
+export * from './notifications/texts';
+export * from './notifications/notificationSettingsContext';
+export * from './notifications/useNotificationSettingsController';
+export * from './notifications/NotificationSettingsProvider';
+export * from './notifications/useNotificationSettings';

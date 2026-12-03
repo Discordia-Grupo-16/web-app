@@ -2,7 +2,15 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChannelUnread, InvalidateFrame, MentionFrame, MessageCreatedFrame, ReadState, ReadStateUpdatedFrame } from '@discordia/api';
+import type {
+    ChannelUnread,
+    InvalidateFrame,
+    MentionFrame,
+    MessageCreatedFrame,
+    NotificationSettingsUpdatedFrame,
+    ReadState,
+    ReadStateUpdatedFrame,
+} from '@discordia/api';
 import { RealtimeContext, type RealtimeContextValue } from '../chat/realtimeContext';
 import { UnreadContext } from './unreadContext';
 import { ACCESS_RELOAD_GROUP_MS, MARK_READ_GROUP_MS, useUnreadController, type UnreadControllerOptions } from './useUnreadController';
@@ -20,6 +28,7 @@ const item = (overrides: Partial<ChannelUnread> = {}): ChannelUnread => ({
     lastReadAt: at(1),
     unread: true,
     mentionCount: 0,
+    notificationLevel: 'mentions',
     ...overrides,
 });
 
@@ -50,6 +59,7 @@ const createFakeRealtime = () => {
     const reconnects = new Set<() => void>();
     const invalidates = new Set<(frame: InvalidateFrame) => void>();
     const mentions = new Set<(frame: MentionFrame) => void>();
+    const settings = new Set<(frame: NotificationSettingsUpdatedFrame) => void>();
     const value = {
         onMessageCreated: (h: (frame: MessageCreatedFrame) => void) => {
             messages.add(h);
@@ -71,6 +81,10 @@ const createFakeRealtime = () => {
             mentions.add(h);
             return () => void mentions.delete(h);
         },
+        onNotificationSettingsUpdated: (h: (frame: NotificationSettingsUpdatedFrame) => void) => {
+            settings.add(h);
+            return () => void settings.delete(h);
+        },
     } as unknown as RealtimeContextValue;
     return {
         value,
@@ -81,7 +95,19 @@ const createFakeRealtime = () => {
         notice: (frame: Omit<InvalidateFrame, 'type'>) =>
             act(() => invalidates.forEach((h) => h({ type: 'invalidate', ...frame }))),
         mention: (frame: Omit<MentionFrame, 'type'>) => act(() => mentions.forEach((h) => h({ type: 'mention', ...frame }))),
-        subscribers: () => messages.size + reads.size + reconnects.size + invalidates.size + mentions.size,
+        settingChanged: () =>
+            act(() =>
+                settings.forEach((h) =>
+                    h({
+                        type: 'notification-settings.updated',
+                        setting: {
+                            scopeType: 'server', scopeId: 's1', serverId: 's1', level: 'none', muted: false,
+                            updatedAt: at(9),
+                        },
+                    }),
+                ),
+            ),
+        subscribers: () => messages.size + reads.size + reconnects.size + invalidates.size + mentions.size + settings.size,
     };
 };
 
@@ -208,6 +234,57 @@ describe('useUnreadController', () => {
 
             expect(service.getUnread).toHaveBeenCalledTimes(1);
         });
+
+        // SCRUM-78: only chat resolves the levels, so a changed setting means asking again.
+        it('loads again when a notification setting changes, and brings the new level', async () => {
+            const hook = await setup();
+            service.getUnread.mockResolvedValueOnce([item({ notificationLevel: 'none' })]);
+
+            realtime.settingChanged();
+            realtime.settingChanged();
+            await waitForReload();
+
+            expect(service.getUnread).toHaveBeenCalledTimes(2);
+            expect(hook.result.current.state.byChannel.c1.notificationLevel).toBe('none');
+        });
+
+        // The answer lists only the channels with messages: one that was empty has no level yet.
+        it('loads again when a channel whose level it does not know gets a message or a mention', async () => {
+            await setup();
+
+            realtime.message(created(3, { channelId: 'empty' }));
+            realtime.mention({ messageId: 'm4', channelId: 'empty', serverId: 's1', authorId: 'other', createdAt: at(4) });
+            await waitForReload();
+            expect(service.getUnread).toHaveBeenCalledTimes(2);
+
+            realtime.mention({ messageId: 'm5', channelId: 'quiet', serverId: 's1', authorId: 'other', createdAt: at(5) });
+            await waitForReload();
+            expect(service.getUnread).toHaveBeenCalledTimes(3);
+        });
+
+        it('reload asks again, grouped with the other reasons to', async () => {
+            const hook = await setup();
+
+            act(() => hook.result.current.reload?.());
+            await waitForReload();
+            expect(service.getUnread).toHaveBeenCalledTimes(2);
+
+            act(() => hook.result.current.reload?.());
+            realtime.settingChanged();
+            await waitForReload();
+            expect(service.getUnread).toHaveBeenCalledTimes(3);
+        });
+
+        it('does not load again for a channel whose level it knows, nor for a message of the user', async () => {
+            await setup();
+
+            realtime.message(created(3));
+            realtime.message(created(4, { channelId: 'empty', authorId: ME }));
+            realtime.mention({ messageId: 'm5', channelId: 'c1', serverId: 's1', authorId: 'other', createdAt: at(5) });
+            await waitForReload();
+
+            expect(service.getUnread).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('applies the messages and the reads that arrive over the socket', async () => {
@@ -310,7 +387,7 @@ describe('useUnreadController', () => {
 
     it('unsubscribes from the socket on unmount', async () => {
         const hook = await setup();
-        expect(realtime.subscribers()).toBe(5);
+        expect(realtime.subscribers()).toBe(6);
 
         hook.unmount();
 
@@ -496,8 +573,10 @@ describe('useUnreadController', () => {
 describe('unread hooks', () => {
     const state = {
         byChannel: {
-            c1: { serverId: 's1', lastMessageId: 'm2', lastMessageAt: at(2), lastReadMessageId: null, lastReadAt: null, unread: true, mentionCount: 3 },
-            c2: { serverId: 's2', lastMessageId: 'm1', lastMessageAt: at(1), lastReadMessageId: 'm1', lastReadAt: at(1), unread: false, mentionCount: 0 },
+            c1: { serverId: 's1', lastMessageId: 'm2', lastMessageAt: at(2), lastReadMessageId: null, lastReadAt: null, unread: true, mentionCount: 3, notificationLevel: 'mentions' as const },
+            c2: { serverId: 's2', lastMessageId: 'm1', lastMessageAt: at(1), lastReadMessageId: 'm1', lastReadAt: at(1), unread: false, mentionCount: 0, notificationLevel: 'mentions' as const },
+            // Muted: still unread, but its mentions are neither shown nor added to the server's.
+            c3: { serverId: 's1', lastMessageId: 'm2', lastMessageAt: at(2), lastReadMessageId: null, lastReadAt: null, unread: true, mentionCount: 2, notificationLevel: 'none' as const },
         },
     };
     const setActiveChannel = vi.fn();
@@ -510,14 +589,16 @@ describe('unread hooks', () => {
         setActiveChannel.mockClear();
     });
 
-    it('useChannelUnread and useServerUnread read the indicator, with the mentions', () => {
+    it('useChannelUnread and useServerUnread read the indicator, with the mentions and the highlight', () => {
         const channel = renderHook(() => useChannelUnread('c1'), { wrapper: provider });
+        const muted = renderHook(() => useChannelUnread('c3'), { wrapper: provider });
         const server = renderHook(() => useServerUnread('s1'), { wrapper: provider });
         const quiet = renderHook(() => useServerUnread('s2'), { wrapper: provider });
 
-        expect(channel.result.current).toEqual({ unread: true, mentionCount: 3 });
-        expect(server.result.current).toEqual({ unread: true, mentionCount: 3 });
-        expect(quiet.result.current).toEqual({ unread: false, mentionCount: 0 });
+        expect(channel.result.current).toEqual({ unread: true, mentionCount: 3, highlight: true });
+        expect(muted.result.current).toEqual({ unread: true, mentionCount: 0, highlight: false });
+        expect(server.result.current).toEqual({ unread: true, mentionCount: 3, highlight: true });
+        expect(quiet.result.current).toEqual({ unread: false, mentionCount: 0, highlight: false });
     });
 
     it('useMarkAllRead says whether anything is unread and exposes the action', async () => {
@@ -552,7 +633,7 @@ describe('unread hooks', () => {
         const channel = renderHook(() => useChannelUnread('c1'));
         const all = renderHook(() => useMarkAllRead());
 
-        expect(channel.result.current).toEqual({ unread: false, mentionCount: 0 });
+        expect(channel.result.current).toEqual({ unread: false, mentionCount: 0, highlight: false });
         expect(all.result.current.anyUnread).toBe(false);
         await expect(all.result.current.markAllRead()).resolves.toBeUndefined();
         expect(() => renderHook(() => useMarkChannelRead('c1', true))).not.toThrow();
