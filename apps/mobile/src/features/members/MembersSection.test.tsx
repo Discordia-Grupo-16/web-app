@@ -464,6 +464,7 @@ describe('MembersSection con un rol eliminado (SCRUM-64)', () => {
         members: [member('milton', [ADMIN])],
         canKick: true,
         canBan: true,
+        canModerate: true,
         actor: { ...BOSS, roles: [MODERADOR] },
       });
       await screen.findByText('Milton');
@@ -471,6 +472,7 @@ describe('MembersSection con un rol eliminado (SCRUM-64)', () => {
       expect(screen.queryByLabelText(PERMISSION_COPY.kickMember('Milton'))).not.toBeOnTheScreen();
       expect(screen.queryByLabelText(PERMISSION_COPY.banMember('Milton'))).not.toBeOnTheScreen();
       expect(screen.queryByLabelText(PERMISSION_COPY.editMemberRoles('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.muteMember('Milton'))).not.toBeOnTheScreen();
     });
 
     it('offers nothing at the same height', async () => {
@@ -478,6 +480,7 @@ describe('MembersSection con un rol eliminado (SCRUM-64)', () => {
         members: [member('milton', [MODERADOR])],
         canKick: true,
         canBan: true,
+        canModerate: true,
         actor: { ...BOSS, roles: [MODERADOR] },
       });
       await screen.findByText('Milton');
@@ -485,6 +488,7 @@ describe('MembersSection con un rol eliminado (SCRUM-64)', () => {
       expect(screen.queryByLabelText(PERMISSION_COPY.kickMember('Milton'))).not.toBeOnTheScreen();
       expect(screen.queryByLabelText(PERMISSION_COPY.banMember('Milton'))).not.toBeOnTheScreen();
       expect(screen.queryByLabelText(PERMISSION_COPY.editMemberRoles('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.muteMember('Milton'))).not.toBeOnTheScreen();
     });
 
     it('lets the owner act on everyone else', async () => {

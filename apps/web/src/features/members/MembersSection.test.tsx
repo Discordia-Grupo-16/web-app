@@ -451,6 +451,7 @@ describe('MembersSection with a deleted role', () => {
                 members: [member('milton', [ADMIN])],
                 canKick: true,
                 canBan: true,
+                canModerate: true,
                 actor: { ...BOSS, roles: [MODERADOR] },
             });
             await screen.findByText('Milton');
@@ -458,6 +459,7 @@ describe('MembersSection with a deleted role', () => {
             expect(screen.queryByTitle('Expulsar a Milton')).not.toBeInTheDocument();
             expect(screen.queryByTitle('Banear a Milton')).not.toBeInTheDocument();
             expect(screen.queryByTitle('Editar roles de Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Silenciar a Milton')).not.toBeInTheDocument();
         });
 
         it('offers nothing at the same height', async () => {
@@ -465,6 +467,7 @@ describe('MembersSection with a deleted role', () => {
                 members: [member('milton', [MODERADOR])],
                 canKick: true,
                 canBan: true,
+                canModerate: true,
                 actor: { ...BOSS, roles: [MODERADOR] },
             });
             await screen.findByText('Milton');
@@ -472,6 +475,7 @@ describe('MembersSection with a deleted role', () => {
             expect(screen.queryByTitle('Expulsar a Milton')).not.toBeInTheDocument();
             expect(screen.queryByTitle('Banear a Milton')).not.toBeInTheDocument();
             expect(screen.queryByTitle('Editar roles de Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Silenciar a Milton')).not.toBeInTheDocument();
         });
 
         it('lets the owner act on everyone else', async () => {
