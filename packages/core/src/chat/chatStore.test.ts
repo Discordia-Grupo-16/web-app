@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ErrorFrame, MessageAckFrame, MessageCreatedFrame } from '@discordia/api';
+import type { ErrorFrame, MentionsDto, MessageAckFrame, MessageCreatedFrame } from '@discordia/api';
 import {
     MAX_MESSAGES_PER_CHANNEL,
     chatReducer,
@@ -21,7 +21,7 @@ const sent = (clientMessageId: string, channelId = 'ch1', content = 'hola'): Cha
 
 const ack = (clientMessageId: string): ChatAction => ({
     type: 'ack',
-    frame: { type: 'message.ack', clientMessageId, messageId: `m-${clientMessageId}`, createdAt: '2026-01-01T00:00:00Z' } satisfies MessageAckFrame,
+    frame: { type: 'message.ack', clientMessageId, messageId: `m-${clientMessageId}`, createdAt: '2026-01-01T00:00:00Z', mentions: { userIds: [], roleIds: [], everyone: false } } satisfies MessageAckFrame,
 });
 
 const created = (messageId: string, overrides: Partial<MessageCreatedFrame> = {}): ChatAction => ({
@@ -35,6 +35,7 @@ const created = (messageId: string, overrides: Partial<MessageCreatedFrame> = {}
         content: 'hola',
         createdAt: '2026-01-01T00:00:00Z',
         clientMessageId: `c-${messageId}`,
+        mentions: { userIds: [], roleIds: [], everyone: false },
         ...overrides,
     },
 });
@@ -277,7 +278,7 @@ describe('chatReducer — historial', () => {
         const m4 = { ...histMsg('m4'), createdAt: '2026-01-01T00:00:03.000Z' };
         const withLive = run([
             historyLoaded([m1]),
-            { type: 'created', frame: { type: 'message.created', messageId: 'm3', channelId: 'ch1', serverId: 's1', authorId: 'u1', content: 'x', createdAt: m3.createdAt, clientMessageId: 'c-m3' } },
+            { type: 'created', frame: { type: 'message.created', messageId: 'm3', channelId: 'ch1', serverId: 's1', authorId: 'u1', content: 'x', createdAt: m3.createdAt, clientMessageId: 'c-m3', mentions: { userIds: [], roleIds: [], everyone: false } } },
         ]);
         const s = chatReducer(withLive, { type: 'resyncLoaded', channelId: 'ch1', messages: [m2, m4] });
         expect(s.byChannel.ch1.map((m) => m.messageId)).toEqual(['m1', 'm2', 'm3', 'm4']);
@@ -459,6 +460,65 @@ describe('chatReducer — edición de mensajes', () => {
 
             expect(s).toBe(base);
         });
+    });
+});
+
+describe('chatReducer — mentions (SCRUM-47)', () => {
+    const B = '22222222-2222-4222-8222-222222222222';
+    const toB: MentionsDto = { userIds: [B], roleIds: [], everyone: false };
+    const none: MentionsDto = { userIds: [], roleIds: [], everyone: false };
+    const updated = (content: string, editedAt: string, mentions?: MentionsDto): ChatAction => ({
+        type: 'updated',
+        channelId: 'ch1',
+        messageId: 'm1',
+        content,
+        editedAt,
+        ...(mentions ? { mentions } : {}),
+    });
+    const loaded = (mentions = none) => run([historyLoaded([{ ...histMsg('m1'), mentions }])]);
+
+    it('a new message keeps what the server resolved', () => {
+        const s = run([created('m9', { content: `<@${B}>`, mentions: toB })]);
+
+        expect(s.byChannel.ch1[0].mentions).toEqual(toB);
+    });
+
+    it('the history brings them as they come', () => {
+        expect(loaded(toB).byChannel.ch1[0].mentions).toEqual(toB);
+    });
+
+    it('an edit brings the mentions recomputed for the new content', () => {
+        const s = run([updated(`hola <@${B}>`, '2026-11-09T15:30:00Z', toB)], loaded());
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ content: `hola <@${B}>`, mentions: toB });
+    });
+
+    it('an older edit brings neither its content nor its mentions', () => {
+        const base = run([updated('nuevo', '2026-11-09T15:31:00Z', none)], loaded(toB));
+
+        const s = run([updated(`viejo <@${B}>`, '2026-11-09T15:30:00Z', toB)], base);
+
+        expect(s).toBe(base);
+        expect(s.byChannel.ch1[0].mentions).toEqual(none);
+    });
+
+    it('an edit without mentions (an older chat) keeps the ones the message had', () => {
+        const s = run([updated('corregido', '2026-11-09T15:30:00Z')], loaded(toB));
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ content: 'corregido', mentions: toB });
+    });
+
+    it('the last page after a reconnection brings the mentions of the edits missed while offline', () => {
+        const s = run(
+            [{
+                type: 'lastPageRefreshed',
+                channelId: 'ch1',
+                messages: [{ ...histMsg('m1'), content: `<@${B}>`, editedAt: '2026-11-09T15:30:00Z', mentions: toB }],
+            }],
+            loaded(),
+        );
+
+        expect(s.byChannel.ch1[0].mentions).toEqual(toB);
     });
 });
 

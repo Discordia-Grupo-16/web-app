@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { MessagesService, RealtimeClient } from '@discordia/api';
+import type { MessageAttachment, MessagesService, RealtimeClient } from '@discordia/api';
 import { chatReducer, initialChatState, type ChatMessage } from './chatStore';
 import { isRetryable, rejectionMessage } from './errorMessages';
 import {
@@ -231,6 +231,7 @@ export const useRealtimeController = ({
                 messageId: frame.messageId,
                 content: frame.content,
                 editedAt: frame.editedAt,
+                mentions: frame.mentions,
             });
         });
         const offDeleted = client.on('messageDeleted', (frame) => {
@@ -251,7 +252,7 @@ export const useRealtimeController = ({
             const { code, details } = frame.error;
             const rejected = head === undefined ? undefined : stateRef.current.pending[head];
 
-            if (rejected && (code === 'EMPTY_MESSAGE' || code === 'MESSAGE_TOO_LONG')) {
+            if (rejected && (code === 'EMPTY_MESSAGE' || code === 'MESSAGE_TOO_LONG' || code === 'TOO_MANY_MENTIONS')) {
                 // Nothing the user can retry: drop the pending and hand the text back to the composer.
                 const limit = (code === 'MESSAGE_TOO_LONG' && details?.maxLength) || maxLengthRef.current;
                 if (limit !== maxLengthRef.current) setMaxLength(limit);
@@ -299,10 +300,10 @@ export const useRealtimeController = ({
     }, [client]);
 
     const transmit = useCallback(
-        (clientMessageId: string, channelId: string, content: string) => {
+        (clientMessageId: string, channelId: string, content: string, attachments?: MessageAttachment[]) => {
             try {
                 if (!client) throw new Error('realtime disabled');
-                client.sendMessage({ channelId, content, clientMessageId });
+                client.sendMessage({ channelId, content, clientMessageId, attachments });
             } catch {
                 // sendMessage throws when the socket is not open (a race with the disabled send button).
                 dispatch({ type: 'sendFailed', clientMessageId });
@@ -321,10 +322,10 @@ export const useRealtimeController = ({
     );
 
     const send = useCallback(
-        (channelId: string, content: string) => {
+        (channelId: string, content: string, attachments?: MessageAttachment[]) => {
             const clientMessageId = newClientMessageId();
-            dispatch({ type: 'sent', clientMessageId, channelId, content });
-            transmit(clientMessageId, channelId, content);
+            dispatch({ type: 'sent', clientMessageId, channelId, content, attachments });
+            transmit(clientMessageId, channelId, content, attachments);
         },
         [transmit, newClientMessageId],
     );
@@ -335,7 +336,7 @@ export const useRealtimeController = ({
             if (!message || message.status !== 'failed' || !isRetryable(message.errorCode)) return;
             dispatch({ type: 'resent', clientMessageId });
             // Same clientMessageId: if the first attempt was actually persisted, the server answers with the existing ack.
-            transmit(clientMessageId, message.channelId, message.content);
+            transmit(clientMessageId, message.channelId, message.content, message.attachments);
         },
         [transmit],
     );
@@ -364,6 +365,7 @@ export const useRealtimeController = ({
                     messageId: message.messageId,
                     content: message.content,
                     editedAt: message.editedAt,
+                    mentions: message.mentions,
                 });
             }
         },
@@ -481,6 +483,16 @@ export const useRealtimeController = ({
         [client],
     );
 
+    const onMention = useCallback<RealtimeContextValue['onMention']>(
+        (handler) => (client ? client.on('mention', handler) : () => {}),
+        [client],
+    );
+
+    const onNotificationSettingsUpdated = useCallback<RealtimeContextValue['onNotificationSettingsUpdated']>(
+        (handler) => (client ? client.on('notificationSettingsUpdated', handler) : () => {}),
+        [client],
+    );
+
     const onReconnect = useCallback<RealtimeContextValue['onReconnect']>((handler) => {
         reconnectHandlers.current.add(handler);
         return () => {
@@ -492,12 +504,12 @@ export const useRealtimeController = ({
         () => ({
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
         }),
         [
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
         ],
     );
 

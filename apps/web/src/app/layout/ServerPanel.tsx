@@ -32,6 +32,7 @@ import { voiceService } from '@/shared/api';
 import { ChannelList } from '@/features/channels';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { InviteButton } from '@/features/invitations';
+import { ServerNotificationButton } from '@/features/notifications';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { RolesSection, useRoles } from '@/features/roles';
 import { EditServerModal, LeaveServerButton, ServerHeader, useCurrentServer } from '@/features/servers';
@@ -184,7 +185,7 @@ export const ServerPanel = () => {
                   <button
                       onClick={() => setProposingTo(member.user_id)}
                       disabled={pending}
-                      className="opacity-0 group-hover/member:opacity-100 transition-opacity p-1 rounded shrink-0"
+                      className="p-1 rounded shrink-0"
                       style={{ color: '#8e9297', cursor: pending ? 'not-allowed' : 'pointer' }}
                       title={OWNERSHIP_TEXTS.transfer}
                       aria-label={OWNERSHIP_TEXTS.transfer}
@@ -205,6 +206,8 @@ export const ServerPanel = () => {
                 iconUrl={server?.avatar_url}
                 actions={serverId && (
                     <>
+                        {/* Any member chooses how the server notifies them (SCRUM-77, SCRUM-78). */}
+                        {server && <ServerNotificationButton serverId={serverId} serverName={server.name} />}
                         {canInvite && <InviteButton serverId={serverId} />}
                         {canModerateMembers && (
                             <button
@@ -299,6 +302,7 @@ export const ServerPanel = () => {
                                 canManage={hasPermission(permissions, MANAGE_ROLES)}
                                 canKick={hasPermission(permissions, KICK_MEMBERS)}
                                 canBan={canBan}
+                                canModerate={hasPermission(permissions, MODERATE_MEMBERS)}
                                 onRolesChange={setMemberRoles}
                                 onMemberKicked={removeMember}
                                 onMemberBanned={userId => {
@@ -306,6 +310,7 @@ export const ServerPanel = () => {
                                     // Without this the new ban would only show up with the next poll.
                                     reloadBans();
                                 }}
+                                onMuteChanged={reloadMembers}
                                 renderMemberActions={renderMemberActions}
                                 onStale={handleStale}
                             />
