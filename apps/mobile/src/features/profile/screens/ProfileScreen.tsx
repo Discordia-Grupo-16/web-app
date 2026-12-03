@@ -5,7 +5,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useAuth } from '@discordia/core';
 import { LinearGradient } from 'expo-linear-gradient';
 
-export function ProfileScreen() {
+export function ProfileScreen({ onOpenPlatformStatus }: { onOpenPlatformStatus: () => void }) {
     const { user, signOut } = useAuth();
     const router = useRouter();
     const [securityOpen, setSecurityOpen] = useState(false);
@@ -94,6 +94,15 @@ export function ProfileScreen() {
                         >
                             <Text className="text-[#7289da] font-bold text-sm">
                                 Seguridad
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={onOpenPlatformStatus}
+                            className="w-full py-2.5 rounded-lg border border-[#7289da]/40 bg-[#7289da]/15 items-center mt-3"
+                        >
+                            <Text className="text-[#7289da] font-bold text-sm">
+                                Estado de la plataforma
                             </Text>
                         </TouchableOpacity>
 
