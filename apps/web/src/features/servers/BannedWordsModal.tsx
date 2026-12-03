@@ -243,7 +243,7 @@ export const BannedWordsModal = ({ serverId, onClose }: Props) => {
                             : `¿Confirmás desbanear "${confirmation.word.word}"?`
                     }
                     confirmLabel={confirmation.action === 'ban' ? 'Banear' : 'Desbanear'}
-                    danger
+                    danger={confirmation.action === 'unban'}
                     onConfirm={() => void confirmChange()}
                     onCancel={() => {
                         if (!saving) setConfirmation(null);
