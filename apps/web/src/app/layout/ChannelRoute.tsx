@@ -91,6 +91,8 @@ export const ChannelRoute = () => {
                     key={channel.id}
                     serverId={channel.server_id}
                     onClose={() => setSearchOpen(false)}
+                    members={members}
+                    roles={roles}
                 />
             ) : (
                 <ChatPanel

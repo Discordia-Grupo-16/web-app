@@ -1,10 +1,11 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONNECT, MENTION_EVERYONE, PERMISSION_COPY, SEND_MESSAGES, UnreadContext, VIEW_CHANNEL } from '@discordia/core';
 import type { Channel, Server } from '@discordia/api';
 import { CurrentServerProvider } from '@/features/servers';
-import { serversService } from '@/shared/api';
+import { membersService, rolesService, serversService } from '@/shared/api';
 import { ChannelRoute } from './ChannelRoute';
 
 vi.mock('@/shared/api', () => ({
@@ -21,6 +22,9 @@ vi.mock('@/features/chat', () => ({
             <div>{canSendMessages ? 'puede escribir' : PERMISSION_COPY.cannotSendMessage(channelName)}</div>
             <div>{canMentionEveryone ? 'puede mencionar a todos' : 'no puede mencionar a todos'}</div>
         </>
+    ),
+    SearchPanel: ({ members, roles }: { members?: unknown[]; roles?: unknown[] }) => (
+        <p>búsqueda con {members?.length ?? 0} miembros y {roles?.length ?? 0} roles</p>
     ),
 }));
 vi.mock('@/features/voice', () => ({
@@ -109,6 +113,31 @@ describe('ChannelRoute', () => {
         await screen.findByText('voz de lobby en srv');
         expect(screen.queryByRole('button', { name: 'Notificaciones del canal' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Buscar mensajes' })).not.toBeInTheDocument();
+    });
+});
+
+describe('ChannelRoute and the search', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(serversService.getServer).mockResolvedValue(server());
+    });
+    afterEach(() => {
+        vi.mocked(membersService.listMembers).mockImplementation(async () => []);
+        vi.mocked(rolesService.listRoles).mockImplementation(async () => []);
+    });
+
+    // The results carry the same mention marks as the chat: without the members and roles of the
+    // server they could not be shown by name (SCRUM-47).
+    it('gives the search the members and roles of the server', async () => {
+        vi.mocked(membersService.listMembers).mockResolvedValue([{ user_id: 'u1', joined_at: '2026-10-01T00:00:00Z', roles: [] }]);
+        vi.mocked(rolesService.listRoles).mockResolvedValue([
+            { id: 'r1', server_id: 'srv', name: 'Mods', is_default: false, permissions: 0, permission_names: [], position: 1, created_at: '2026-10-01T00:00:00Z' },
+        ]);
+        renderAt('c1');
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Buscar mensajes' }));
+
+        expect(await screen.findByText('búsqueda con 1 miembros y 1 roles')).toBeInTheDocument();
     });
 });
 
