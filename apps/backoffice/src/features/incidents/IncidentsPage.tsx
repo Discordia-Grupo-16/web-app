@@ -60,7 +60,7 @@ const IncidentTable = ({ incidents, onResolve, resolvingId }: { incidents: Incid
 );
 
 export const IncidentsPage = () => {
-    const [page, setPage] = useState(0);
+    const [offset, setOffset] = useState(0);
     const [reloads, setReloads] = useState(0);
     const [outcome, setOutcome] = useState<{ key: string; incidents: Incident[]; meta: PaginationMeta | null; error: unknown } | null>(null);
     const [showForm, setShowForm] = useState(false);
@@ -71,19 +71,19 @@ export const IncidentsPage = () => {
     const [resolveError, setResolveError] = useState<string | null>(null);
     const [feedback, setFeedback] = useState<string | null>(null);
 
-    const key = JSON.stringify([page, reloads]);
+    const key = JSON.stringify([offset, reloads]);
     useEffect(() => {
         const controller = new AbortController();
-        incidentService.listIncidents({ limit: PAGE_SIZE, offset: page }, controller.signal)
+        incidentService.listIncidents({ limit: PAGE_SIZE, offset }, controller.signal)
             .then(({ data, meta }) => {
                 setOutcome({ key, incidents: data, meta, error: null });
-                if (data.length === 0 && page > 0) setPage((current) => current === page ? Math.max(0, page - PAGE_SIZE) : current);
+                if (data.length === 0 && offset > 0) setOffset((current) => current === offset ? Math.max(0, offset - PAGE_SIZE) : current);
             })
             .catch((error: unknown) => {
                 if (!isCancel(error)) setOutcome({ key, incidents: [], meta: null, error });
             });
         return () => controller.abort();
-    }, [key, page]);
+    }, [key, offset]);
 
     const current = outcome?.key === key ? outcome : null;
     const reload = () => setReloads((value) => value + 1);
@@ -91,7 +91,7 @@ export const IncidentsPage = () => {
         setSubmitting(true); setFormError(null); setFeedback(null);
         try {
             await incidentService.createIncident(input);
-            setShowForm(false); setPage(0); setFeedback('Incidente creado correctamente.'); reload();
+            setShowForm(false); setOffset(0); setFeedback('Incidente creado correctamente.'); reload();
         } catch (error) {
             setFormError(getApiErrorMessage(error, 'No se pudo crear el incidente.'));
         } finally { setSubmitting(false); }
@@ -125,11 +125,11 @@ export const IncidentsPage = () => {
                 <button type="button" onClick={reload} className="rounded-lg bg-blurple px-3 py-2 text-sm font-semibold text-white hover:bg-blurple-dark">Reintentar</button>
             </div> : current.incidents.length === 0 ? <p className="text-sm text-discord-muted">Todavía no hay incidentes.</p> : <IncidentTable incidents={current.incidents} onResolve={(incident) => { setIncidentToResolve(incident); setResolveError(null); }} resolvingId={resolvingId} />}
         </div>
-        {current?.meta && <Pagination total={current.meta.total} limit={PAGE_SIZE} offset={page} onPageChange={setPage} />}
+        {current?.meta && <Pagination total={current.meta.total} limit={PAGE_SIZE} offset={offset} onPageChange={setOffset} />}
         <ConfirmDialog
             open={incidentToResolve !== null}
             title="Resolver incidente"
-            description={incidentToResolve ? `El incidente '${incidentToResolve.title}' se marcará como resuelto y no será visible para los usuarios de la app ` : ''}
+            description={incidentToResolve ? `El incidente '${incidentToResolve.title}' se marcará como resuelto y no será visible para los usuarios de la app.` : ''}
             confirmLabel="Marcar como resuelto"
             tone="default"
             isSubmitting={resolvingId !== null}
