@@ -231,6 +231,12 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           }}
           onRolesReloaded={replaceRoles}
           onServerGone={() => router.back()}
+          onRolesReordered={reordered => {
+            replaceRoles(reordered);
+            // The roles of every member come ordered by position, and with them who is above
+            // whom.
+            reloadMembers();
+          }}
         />
         <View onLayout={event => (membersY.current = event.nativeEvent.layout.y)}>
           <OutgoingTransferNotice
@@ -261,6 +267,7 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
               reloadRoles();
               reloadMembers();
             }}
+            actor={roleDeletionActor}
           />
         </View>
         {/* Not part of the spinner above: the bans only start loading once the server says

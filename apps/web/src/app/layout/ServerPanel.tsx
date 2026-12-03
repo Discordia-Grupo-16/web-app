@@ -265,6 +265,12 @@ export const ServerPanel = () => {
                             onRoleDeleted={handleRoleDeleted}
                             onRolesReloaded={replaceRoles}
                             onServerGone={() => navigate('/')}
+                            onRolesReordered={reordered => {
+                                replaceRoles(reordered);
+                                // The roles of every member come ordered by position, and with
+                                // them who is above whom.
+                                reloadMembers();
+                            }}
                         />
                         <div ref={membersRef}>
                             <OutgoingTransferNotice
@@ -292,6 +298,7 @@ export const ServerPanel = () => {
                                 onMuteChanged={reloadMembers}
                                 renderMemberActions={renderMemberActions}
                                 onStale={handleStale}
+                                actor={roleDeletionActor}
                             />
                         </div>
                         {/* Not part of the panel's `loading`: the bans only start loading once the

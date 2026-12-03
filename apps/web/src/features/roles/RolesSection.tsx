@@ -1,10 +1,18 @@
 import { useState } from 'react';
-import { NONE, canOfferRoleDeletion, useRoleDeletion, type RoleDeletionActor } from '@discordia/core';
+import {
+    NONE,
+    canManageRole,
+    canOfferRoleDeletion,
+    useRoleDeletion,
+    useRoleReorder,
+    type RoleDeletionActor,
+} from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
 import { rolesService } from '@/shared/api';
 import { CreateRoleModal } from './CreateRoleModal';
 import { DeleteRoleDialog } from './DeleteRoleDialog';
 import { EditRolePermissionsModal } from './EditRolePermissionsModal';
+import { ReorderRolesModal } from './ReorderRolesModal';
 import { RoleMembersModal } from './RoleMembersModal';
 import { RolesGroup } from './RolesGroup';
 
@@ -21,6 +29,8 @@ interface RolesSectionProps {
     onRoleDeleted?: (roleId: string) => void;
     onRolesReloaded?: (roles: Role[]) => void;
     onServerGone?: () => void;
+    /** The roles in their new order, after "Reordenar roles" saved (SCRUM-65). */
+    onRolesReordered?: (roles: Role[]) => void;
 }
 
 const NOBODY: RoleDeletionActor = { isOwner: false, permissions: NONE, roles: [] };
@@ -38,6 +48,7 @@ export const RolesSection = ({
     onRoleDeleted = ignore,
     onRolesReloaded = ignore,
     onServerGone = ignore,
+    onRolesReordered = ignore,
 }: RolesSectionProps) => {
     const [showCreateRole, setShowCreateRole] = useState(false);
     const [pendingEdit, setPendingEdit] = useState<Role | null>(null);
@@ -48,6 +59,15 @@ export const RolesSection = ({
         actor,
         roles,
         onDeleted: onRoleDeleted,
+        onRolesReloaded,
+        onServerGone,
+    });
+    const reorder = useRoleReorder({
+        source: rolesService,
+        serverId,
+        actor,
+        roles,
+        onReordered: onRolesReordered,
         onRolesReloaded,
         onServerGone,
     });
@@ -79,6 +99,9 @@ export const RolesSection = ({
                 onViewMembers={setViewingMembers}
                 canDelete={role => canOfferRoleDeletion(role, actor)}
                 onDelete={deletion.request}
+                canReorder={reorder.canOpen}
+                onReorder={reorder.open}
+                canEdit={role => canManageRole(role, actor)}
             />
 
             {showCreateRole && (
@@ -107,6 +130,16 @@ export const RolesSection = ({
                     ownerId={ownerId}
                     onClose={() => setViewingMembers(null)}
                     roleGone={isGone(viewingMembers)}
+                />
+            )}
+
+            {reorder.state.stage !== 'closed' && (
+                <ReorderRolesModal
+                    state={reorder.state}
+                    onMove={reorder.move}
+                    onSave={() => void reorder.save()}
+                    onRetry={reorder.retry}
+                    onCancel={reorder.cancel}
                 />
             )}
 

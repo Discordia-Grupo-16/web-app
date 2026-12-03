@@ -1,6 +1,15 @@
 import { Text } from 'react-native';
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
-import { PERMISSION_COPY, PublicProfilesProvider, formatMutedUntil, type PublicProfileSource } from '@discordia/core';
+import {
+  BAN_MEMBERS,
+  KICK_MEMBERS,
+  MANAGE_ROLES,
+  PERMISSION_COPY,
+  PublicProfilesProvider,
+  formatMutedUntil,
+  type HierarchyActor,
+  type PublicProfileSource,
+} from '@discordia/core';
 import type { PublicProfiles, Role, ServerMember } from '@discordia/api';
 import { membersService, rolesService } from '@/shared/api';
 import { MembersSection } from './MembersSection';
@@ -30,6 +39,10 @@ const role = (id: string, name: string, position: number): Role => ({
 
 const MODERADOR = role('r1', 'Moderador', 1);
 const ADMIN = role('r2', 'Admin', 5);
+const TOP = role('r9', 'Fundador', 9);
+
+// Who looks at the list: by default above every role of the tests, with the three permissions.
+const BOSS: HierarchyActor = { isOwner: false, permissions: MANAGE_ROLES | KICK_MEMBERS | BAN_MEMBERS, roles: [TOP] };
 
 const member = (userId: string, roles: Role[] = []): ServerMember => ({
   user_id: userId,
@@ -54,6 +67,7 @@ interface Options {
   canBan?: boolean;
   canModerate?: boolean;
   renderMemberActions?: (member: ServerMember) => React.ReactNode;
+  actor?: HierarchyActor;
 }
 
 const renderSection = async ({
@@ -64,6 +78,7 @@ const renderSection = async ({
   canBan = false,
   canModerate = false,
   renderMemberActions,
+  actor = BOSS,
 }: Options = {}) => {
   const onRolesChange = jest.fn();
   const onMemberKicked = jest.fn();
@@ -92,6 +107,7 @@ const renderSection = async ({
         onMuteChanged={onMuteChanged}
         renderMemberActions={renderMemberActions}
         onStale={onStale}
+        actor={actor}
       />
     </PublicProfilesProvider>,
   );
@@ -434,6 +450,71 @@ describe('MembersSection con un rol eliminado (SCRUM-64)', () => {
 
     await screen.findByText(/por encima/);
     expect(onStale).not.toHaveBeenCalled();
+  });
+
+  describe('according to the hierarchy', () => {
+    it('offers to kick someone below, and not the other way around', async () => {
+      await renderSection({ members: [member('milton', [MODERADOR])], canKick: true, actor: { ...BOSS, roles: [ADMIN] } });
+
+      expect(await screen.findByLabelText(PERMISSION_COPY.kickMember('Milton'))).toBeOnTheScreen();
+    });
+
+    it('offers nothing on someone above', async () => {
+      await renderSection({
+        members: [member('milton', [ADMIN])],
+        canKick: true,
+        canBan: true,
+        canModerate: true,
+        actor: { ...BOSS, roles: [MODERADOR] },
+      });
+      await screen.findByText('Milton');
+
+      expect(screen.queryByLabelText(PERMISSION_COPY.kickMember('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.banMember('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.editMemberRoles('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.muteMember('Milton'))).not.toBeOnTheScreen();
+    });
+
+    it('offers nothing at the same height', async () => {
+      await renderSection({
+        members: [member('milton', [MODERADOR])],
+        canKick: true,
+        canBan: true,
+        canModerate: true,
+        actor: { ...BOSS, roles: [MODERADOR] },
+      });
+      await screen.findByText('Milton');
+
+      expect(screen.queryByLabelText(PERMISSION_COPY.kickMember('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.banMember('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.editMemberRoles('Milton'))).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText(PERMISSION_COPY.muteMember('Milton'))).not.toBeOnTheScreen();
+    });
+
+    it('lets the owner act on everyone else', async () => {
+      await renderSection({
+        members: [member('milton', [ADMIN])],
+        canKick: true,
+        canBan: true,
+        actor: { ...BOSS, isOwner: true, roles: [] },
+      });
+
+      expect(await screen.findByLabelText(PERMISSION_COPY.kickMember('Milton'))).toBeOnTheScreen();
+      expect(screen.getByLabelText(PERMISSION_COPY.banMember('Milton'))).toBeOnTheScreen();
+      expect(screen.getByLabelText(PERMISSION_COPY.editMemberRoles('Milton'))).toBeOnTheScreen();
+    });
+
+    it('shows disabled the roles the editor cannot give, and does not call the API', async () => {
+      const { user } = await renderSection({ members: [member('milton', [MODERADOR])], actor: { ...BOSS, roles: [ADMIN] } });
+      await screen.findByText('Milton');
+
+      await user.press(screen.getByLabelText(PERMISSION_COPY.editMemberRoles('Milton')));
+      await toggleRole('Admin', true);
+
+      expect(screen.getByLabelText('Admin')).toBeDisabled();
+      expect(screen.getByLabelText('Moderador')).toBeEnabled();
+      expect(rolesService.assignRole).not.toHaveBeenCalled();
+    });
   });
 });
 

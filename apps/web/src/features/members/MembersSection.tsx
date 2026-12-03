@@ -1,6 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { Ban, Crown, MicOff, Pencil, UserMinus } from 'lucide-react';
-import { PERMISSION_COPY, authorView, formatMutedUntil, useAuth, useMuteStatus, usePublicProfiles } from '@discordia/core';
+import {
+    PERMISSION_COPY,
+    authorView,
+    formatMutedUntil,
+    outranks,
+    useAuth,
+    useMuteStatus,
+    usePublicProfiles,
+    type HierarchyActor,
+} from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
 import { useProfileViewer } from '@/shared/profile/ProfileViewerContext';
 import { BanMemberDialog } from './BanMemberDialog';
@@ -27,6 +36,8 @@ interface MembersSectionProps {
     renderMemberActions?: (member: ServerMember) => ReactNode;
     /** A 404 when giving or taking a role: the lists are out of date (SCRUM-64). */
     onStale?: () => void;
+    /** Who looks at the list. Without it, no action that depends on the hierarchy is offered. */
+    actor: HierarchyActor;
 }
 
 // Both read the clock through useMuteStatus: nothing arrives when a mute ends (SCRUM-71), so the mark
@@ -81,6 +92,7 @@ export const MembersSection = ({
     onMuteChanged,
     renderMemberActions,
     onStale,
+    actor,
 }: MembersSectionProps) => {
     const { user } = useAuth();
     const { openProfile } = useProfileViewer();
@@ -114,14 +126,16 @@ export const MembersSection = ({
                 // The highest role is the one that names the member in the list: it is the
                 // one the backend's hierarchy uses, and the list comes ordered by position.
                 const topRole = memberRoles.at(-1);
+                // Editing their roles, expelling, banning and muting need to be strictly above them in
+                // the hierarchy, like the backend asks. That leaves out the owner and oneself too.
+                const above = outranks(actor, { isOwner, isSelf: user_id === user?.id, roles: memberRoles });
 
-                // Neither the owner nor oneself is a valid target for kick, ban or mute. A row with
-                // no buttons at all does not draw the actions container.
-                const isOther = !isOwner && user_id !== user?.id;
-                const showRoles = canManage && !isOwner;
-                const showKick = canKick && isOther;
-                const showBan = canBan && isOther;
-                const showMute = canModerate && isOther;
+                // Every action needs `above`, so a row with no buttons at all does not draw the
+                // actions container.
+                const showRoles = canManage && above;
+                const showKick = canKick && above;
+                const showBan = canBan && above;
+                const showMute = canModerate && above;
                 const extraActions = renderMemberActions?.(rowMember);
                 const hasActions = showRoles || showKick || showBan || showMute || Boolean(extraActions);
 
@@ -228,6 +242,7 @@ export const MembersSection = ({
                     member={member}
                     memberName={nameOf(member.user_id)}
                     roles={roles}
+                    actor={actor}
                     onClose={() => setEditing(null)}
                     onRolesChange={onRolesChange}
                     onStale={onStale}
