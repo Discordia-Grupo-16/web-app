@@ -4,8 +4,11 @@ interface UnreadMarksProps {
     what: string;
 }
 
+// The server stops counting at 100 (SCRUM-47), so from there on the pill says "99+".
+const pillText = (mentionCount: number): string => (mentionCount > 99 ? '99+' : String(mentionCount));
+
 // The mark of something unread. A mention stands out from plain activity: a red pill with the count
-// instead of the white dot. Mentions do not exist yet (the count is always 0), but the style is ready.
+// instead of the white dot.
 export const UnreadMarks = ({ mentionCount, what }: UnreadMarksProps) =>
     mentionCount > 0 ? (
         <span
@@ -14,7 +17,7 @@ export const UnreadMarks = ({ mentionCount, what }: UnreadMarksProps) =>
             className="ml-auto shrink-0 rounded-full px-1.5 text-xs font-bold text-white"
             style={{ background: '#ed4245', minWidth: 18, textAlign: 'center' }}
         >
-            {mentionCount}
+            {pillText(mentionCount)}
         </span>
     ) : (
         <span

@@ -18,7 +18,12 @@ jest.mock('expo-router', () => ({
   // useLiveRefresh follows the focus with it; this screen is never unfocused here.
   useFocusEffect: () => undefined,
 }));
-jest.mock('@/shared/api', () => ({ serversService: { getServer: jest.fn(), getServers: jest.fn() } }));
+jest.mock('@/shared/api', () => ({
+  serversService: { getServer: jest.fn(), getServers: jest.fn() },
+  // The members and roles are for the mentions (SCRUM-47); this test does not look at them.
+  membersService: { listMembers: jest.fn(async () => []) },
+  rolesService: { listRoles: jest.fn(async () => []) },
+}));
 // The real poll runs on an interval while the screen is focused; here each tick is fired by hand.
 jest.mock('@/shared/hooks/useFocusedPolling', () => ({
   useFocusedPolling: (tick: () => void) => {

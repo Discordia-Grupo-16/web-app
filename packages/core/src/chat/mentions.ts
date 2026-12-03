@@ -230,3 +230,74 @@ export const exceedsMentionLimits = (content: string): boolean => {
     }
     return users.size > MAX_MENTIONED_USERS || roles.size > MAX_MENTIONED_ROLES;
 };
+
+/** How a mention is shown when the name is not known: never the raw id. */
+export const UNKNOWN_USER_MENTION = '@usuario-desconocido';
+export const UNKNOWN_ROLE_MENTION = '@rol-desconocido';
+
+/** The names the UI shows for the ids in the marks. undefined when it does not know one. */
+export interface MentionNames {
+    user: (id: string) => string | undefined;
+    role: (id: string) => string | undefined;
+}
+
+/** The text a mark is shown as, with its `@`. Whether it stands out is the UI's call (`resolved`). */
+export const mentionText = (segment: Exclude<MentionSegment, { kind: 'text' }>, names: MentionNames): string => {
+    if (segment.kind === 'everyone') return EVERYONE_MARK;
+    const name = segment.kind === 'user' ? names.user(segment.id) : names.role(segment.id);
+    if (name) return `@${name}`;
+    return segment.kind === 'user' ? UNKNOWN_USER_MENTION : UNKNOWN_ROLE_MENTION;
+};
+
+/** Someone or something that can be mentioned, with the name the suggestions show. */
+export interface MentionCandidate {
+    id: string;
+    label: string;
+}
+
+export const MAX_MENTION_SUGGESTIONS = 8;
+
+// Without accents or case: "pe" finds "Pérez".
+const fold = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const startsAnyWord = (label: string, query: string): boolean => {
+    if (query === '') return true;
+    const q = fold(query);
+    return fold(label).split(/\s+/).some((word) => word.startsWith(q));
+};
+
+/**
+ * What the suggestions show for a query: members first, then roles and `@everyone`. Roles and
+ * `@everyone` only with MENTION_EVERYONE, since without it the server leaves them as text (CA4). A
+ * name matches when one of its words starts with the query, without accents or case. The members
+ * leave room for the roles and `@everyone` that match, so typing "@ev" shows `@everyone` even in a
+ * big server.
+ */
+export const suggestMentions = ({
+    query,
+    users,
+    roles,
+    canMentionEveryone,
+    limit = MAX_MENTION_SUGGESTIONS,
+}: {
+    query: string;
+    users: readonly MentionCandidate[];
+    roles: readonly MentionCandidate[];
+    canMentionEveryone: boolean;
+    limit?: number;
+}): MentionPick[] => {
+    const special: MentionPick[] = canMentionEveryone
+        ? [
+              ...roles
+                  .filter((role) => startsAnyWord(role.label, query))
+                  .map((role): MentionPick => ({ kind: 'role', id: role.id, label: role.label })),
+              ...(startsAnyWord('everyone', query) ? [{ kind: 'everyone' } as const] : []),
+          ]
+        : [];
+    const shownSpecial = special.slice(0, Math.ceil(limit / 2));
+    const members = users
+        .filter((user) => startsAnyWord(user.label, query))
+        .map((user): MentionPick => ({ kind: 'user', id: user.id, label: user.label }))
+        .slice(0, limit - shownSpecial.length);
+    return [...members, ...shownSpecial].slice(0, limit);
+};

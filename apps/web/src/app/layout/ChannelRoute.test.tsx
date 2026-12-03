@@ -1,19 +1,25 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECT, PERMISSION_COPY, SEND_MESSAGES, UnreadContext, VIEW_CHANNEL } from '@discordia/core';
+import { CONNECT, MENTION_EVERYONE, PERMISSION_COPY, SEND_MESSAGES, UnreadContext, VIEW_CHANNEL } from '@discordia/core';
 import type { Channel, Server } from '@discordia/api';
 import { CurrentServerProvider } from '@/features/servers';
 import { serversService } from '@/shared/api';
 import { ChannelRoute } from './ChannelRoute';
 
-vi.mock('@/shared/api', () => ({ serversService: { getServer: vi.fn() } }));
+vi.mock('@/shared/api', () => ({
+    serversService: { getServer: vi.fn() },
+    // The members and roles are for the mentions (SCRUM-47); this test does not look at them.
+    membersService: { listMembers: vi.fn(async () => []) },
+    rolesService: { listRoles: vi.fn(async () => []) },
+}));
 // El chat real abre un socket: no es lo que este test mira.
 vi.mock('@/features/chat', () => ({
-    ChatPanel: ({ channelName, canSendMessages }: { channelName: string; canSendMessages: boolean }) => (
+    ChatPanel: ({ channelName, canSendMessages, canMentionEveryone }: { channelName: string; canSendMessages: boolean; canMentionEveryone?: boolean }) => (
         <>
             <p>chat de {channelName}</p>
             <div>{canSendMessages ? 'puede escribir' : PERMISSION_COPY.cannotSendMessage(channelName)}</div>
+            <div>{canMentionEveryone ? 'puede mencionar a todos' : 'no puede mencionar a todos'}</div>
         </>
     ),
 }));
@@ -210,5 +216,23 @@ describe('ChannelRoute y CONNECT (CA2 de SCRUM-51, Unirse a canal de voz de serv
 
             expect(setActiveChannel).not.toHaveBeenCalledWith('c2', true);
         });
+    });
+});
+
+describe('ChannelRoute y MENTION_EVERYONE (SCRUM-47)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('le pasa el permiso al chat, para ofrecer o no los roles y @everyone', async () => {
+        vi.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | SEND_MESSAGES | MENTION_EVERYONE));
+        renderAt('c1');
+        expect(await screen.findByText('puede mencionar a todos')).toBeInTheDocument();
+    });
+
+    it('sin el permiso, no', async () => {
+        vi.mocked(serversService.getServer).mockResolvedValue(server(VIEW_CHANNEL | SEND_MESSAGES));
+        renderAt('c1');
+        expect(await screen.findByText('no puede mencionar a todos')).toBeInTheDocument();
     });
 });
