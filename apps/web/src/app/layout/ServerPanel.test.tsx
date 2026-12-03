@@ -14,6 +14,7 @@ import {
     PERMISSION_COPY,
     PublicProfilesProvider,
     SEND_MESSAGES,
+    VIEW_AUDIT_LOG,
     VIEW_CHANNEL,
 } from '@discordia/core';
 import type { OwnershipTransfer, Role, Server, ServerBan, ServerMember } from '@discordia/api';
@@ -430,5 +431,43 @@ describe('ServerPanel: reportes', () => {
 
         expect(await screen.findByRole('dialog')).toBeInTheDocument();
         expect(reportSource.hasPendingReport).toHaveBeenCalledWith('srv', 'user', 'milton');
+    });
+});
+
+describe('ServerPanel: registro de auditoría', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('VIEW_AUDIT_LOG muestra el enlace al registro dentro de Moderación', async () => {
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS | VIEW_AUDIT_LOG);
+
+        expect(await screen.findByText('Moderación')).toBeInTheDocument();
+        const link = await screen.findByRole('link', { name: 'Registro de auditoría' });
+        expect(link).toHaveAttribute('href', '/servers/srv/audit-log');
+        expect(screen.getByRole('link', { name: /Reportes/ })).toBeInTheDocument();
+    });
+
+    it('expulsar, banear y silenciar sin el bit no muestran el enlace', async () => {
+        await renderPanel(VIEW_CHANNEL | KICK_MEMBERS | BAN_MEMBERS | MODERATE_MEMBERS);
+
+        expect(await screen.findByRole('link', { name: /Reportes/ })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Registro de auditoría' })).not.toBeInTheDocument();
+    });
+
+    it('con el bit y sin MODERATE_MEMBERS, Moderación tiene solo el registro', async () => {
+        await renderPanel(VIEW_CHANNEL | VIEW_AUDIT_LOG);
+
+        expect(await screen.findByText('Moderación')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Registro de auditoría' })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Reportes/ })).not.toBeInTheDocument();
+    });
+
+    it('sin ninguno de los dos no hay sección', async () => {
+        await renderPanel(VIEW_CHANNEL);
+
+        await screen.findAllByText(/./);
+        expect(screen.queryByText('Moderación')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Registro de auditoría' })).not.toBeInTheDocument();
     });
 });

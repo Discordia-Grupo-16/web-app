@@ -14,6 +14,7 @@ import {
     OWNERSHIP_TEXTS,
     PERMISSION_COPY,
     REPORT_TEXTS,
+    VIEW_AUDIT_LOG,
     VIEW_CHANNEL,
     hasPermission,
     rolesOfMember,
@@ -30,6 +31,7 @@ import {
     type VoiceParticipant,
 } from '@discordia/core';
 import { voiceService } from '@/shared/api';
+import { AuditLogNavLink } from '@/features/auditLog';
 import { ChannelList } from '@/features/channels';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { InviteButton } from '@/features/invitations';
@@ -104,6 +106,7 @@ const UserReportDialog = ({ serverId, userId, serverName, onClose, onAccessLost 
 export const ServerPanel = () => {
     const { serverId, channelId } = useParams();
     const reportsOpen = useMatch('/servers/:serverId/reports') !== null;
+    const auditLogOpen = useMatch('/servers/:serverId/audit-log') !== null;
     const { user } = useAuth();
     const {
         server,
@@ -208,6 +211,7 @@ export const ServerPanel = () => {
     // Moderators see the reports and their counter (MODERATE_MEMBERS, which ADMINISTRATOR and the
     // owner include). Without it the hook asks for nothing and nothing is drawn.
     const canModerate = hasPermission(permissions, MODERATE_MEMBERS);
+    const canViewAuditLog = hasPermission(permissions, VIEW_AUDIT_LOG);
     const reportSummary = useReportSummary({ source: reportSource, serverId, enabled: canModerate });
     useLiveRefresh({ resources: ['reports'], serverId, refresh: reportSummary.reload, enabled: canModerate });
     const membersRef = useRef<HTMLDivElement>(null);
@@ -352,13 +356,16 @@ export const ServerPanel = () => {
                         {/* Not part of the panel's `loading`: the bans only start loading once the
                             server says the caller has the bit, and hiding every section a second
                             time would blink the panel. The section waits on its own instead. */}
-                        {canModerate && (
+                        {(canModerate || canViewAuditLog) && (
                             <ModerationSection>
-                                <ReportsNavSection
-                                    serverId={serverId}
-                                    pendingGroups={reportSummary.pendingGroups}
-                                    active={reportsOpen}
-                                />
+                                {canModerate && (
+                                    <ReportsNavSection
+                                        serverId={serverId}
+                                        pendingGroups={reportSummary.pendingGroups}
+                                        active={reportsOpen}
+                                    />
+                                )}
+                                {canViewAuditLog && <AuditLogNavLink serverId={serverId} active={auditLogOpen} />}
                             </ModerationSection>
                         )}
                         {canBan && !loadingBans && (
