@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Hash, Volume2 } from 'lucide-react';
+import { Hash, Search, Volume2 } from 'lucide-react';
 import {
     ADD_REACTIONS,
     MANAGE_MESSAGES,
@@ -10,7 +11,7 @@ import {
     hasPermission,
     useMarkChannelRead,
 } from '@discordia/core';
-import { ChatPanel } from '@/features/chat';
+import { ChatPanel, SearchPanel } from '@/features/chat';
 import { ChannelNotificationButton } from '@/features/notifications';
 import { useMembers } from '@/features/members';
 import { useRoles } from '@/features/roles';
@@ -21,6 +22,7 @@ import { useTabVisible } from '@/shared/hooks/useTabVisible';
 // The channel screen: the header, and the chat or the voice panel depending on the channel type.
 export const ChannelRoute = () => {
     const { serverId, channelId } = useParams();
+    const [searchOpen, setSearchOpen] = useState(false);
     // The whole server and not just the channel: `my_permissions` comes with it, and it is what
     // decides whether the composer is usable. It is the one the side panel already loaded, so a
     // change in permissions costs a single request and reaches both at once.
@@ -54,7 +56,7 @@ export const ChannelRoute = () => {
                     ? <Volume2 size={20} style={{ color: '#8e9297', flexShrink: 0 }} />
                     : <Hash size={20} style={{ color: '#8e9297', flexShrink: 0 }} />
                 }
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                     <span className="font-bold text-sm text-white">{channel.name}</span>
                     {channel.topic && (
                         <p className="text-xs truncate mt-0.5" style={{ color: '#99aab5' }}>
@@ -62,10 +64,18 @@ export const ChannelRoute = () => {
                         </p>
                     )}
                 </div>
-                {/* Only text channels have messages to be notified of (chat answers 400 for the others). */}
+                {/* Only text channels have messages to be notified of (chat answers 400 for the others), or to search. */}
                 {!isVoice && (
-                    <div className="ml-auto">
+                    <div className="ml-auto flex items-center gap-1">
                         <ChannelNotificationButton channelId={channel.id} serverId={channel.server_id} channelName={channel.name} />
+                        <button
+                            type="button"
+                            onClick={() => setSearchOpen(o => !o)}
+                            aria-label={searchOpen ? 'Cerrar búsqueda' : 'Buscar mensajes'}
+                            className="shrink-0 flex items-center justify-center w-8 h-8 rounded hover:bg-black/10"
+                        >
+                            <Search size={18} style={{ color: searchOpen ? '#fff' : '#8e9297' }} />
+                        </button>
                     </div>
                 )}
             </div>
@@ -75,6 +85,12 @@ export const ChannelRoute = () => {
                     key={channel.id}
                     channel={{ id: channel.id, serverId: channel.server_id, name: channel.name }}
                     canJoin={canJoinVoice(server?.my_permissions ?? NONE)}
+                />
+            ) : searchOpen ? (
+                <SearchPanel
+                    key={channel.id}
+                    serverId={channel.server_id}
+                    onClose={() => setSearchOpen(false)}
                 />
             ) : (
                 <ChatPanel

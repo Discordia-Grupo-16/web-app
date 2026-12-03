@@ -9,7 +9,7 @@ import {
     type PublicProfileSource,
     type RejectedMessage,
 } from '@discordia/core';
-import type { MentionsDto, User } from '@discordia/api';
+import type { MentionsDto, MessageAttachment, User } from '@discordia/api';
 import { ProfileViewerContext } from '@/shared/profile/ProfileViewerContext';
 import { MessageComposer } from './MessageComposer';
 import { MessageEditor } from './MessageEditor';
@@ -39,6 +39,7 @@ const renderComposer = (
         status: 'open' as const,
         maxLength: 2000,
         onSend,
+        onUpload: vi.fn(),
         onRejectedHandled: vi.fn(),
         canSendMessages: true,
         mentionDirectory: directory,
@@ -67,7 +68,7 @@ describe('MessageComposer with mentions (SCRUM-47)', () => {
         expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
 
         await user.type(box(), 'qué tal{Enter}');
-        expect(onSend).toHaveBeenCalledWith(`hola <@${ANA}> qué tal`);
+        expect(onSend).toHaveBeenCalledWith(`hola <@${ANA}> qué tal`, undefined);
         expect(box()).toHaveValue('');
     });
 
@@ -101,7 +102,7 @@ describe('MessageComposer with mentions (SCRUM-47)', () => {
         await user.type(box(), '@ev');
         await user.keyboard('{Enter}{Enter}');
 
-        expect(onSend).toHaveBeenCalledWith(`<@&${MODS}> @everyone `);
+        expect(onSend).toHaveBeenCalledWith(`<@&${MODS}> @everyone `, undefined);
     });
 
     it('more than 20 people is told before sending, with the text of the server', async () => {
@@ -125,7 +126,60 @@ describe('MessageComposer with mentions (SCRUM-47)', () => {
         expect(box()).toHaveValue('hola @Ana María');
         expect(screen.getByRole('alert')).toHaveTextContent('como máximo a 20 personas');
         await user.type(box(), '{Enter}');
-        expect(onSend).toHaveBeenCalledWith(`hola <@${ANA}>`);
+        expect(onSend).toHaveBeenCalledWith(`hola <@${ANA}>`, undefined);
+    });
+});
+
+describe('MessageComposer with mentions and attachments', () => {
+    const photo: MessageAttachment = { url: 'https://cdn/photo.png', filename: 'photo.png', contentType: 'image/png' };
+
+    // The two features share the send: a mark must not cost the attachment, nor the attachment the
+    // mark, and neither may be left behind for the next message.
+    const renderWithUpload = () => {
+        const onSend = vi.fn();
+        const { container } = render(
+            <MessageComposer
+                channelName="general"
+                status="open"
+                maxLength={2000}
+                onSend={onSend}
+                onUpload={vi.fn().mockResolvedValue(photo)}
+                rejected={null}
+                onRejectedHandled={vi.fn()}
+                canSendMessages
+                mentionDirectory={directory}
+                canMentionEveryone
+            />,
+        );
+        const file = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+        const user = userEvent.setup();
+        const attach = async () => {
+            await user.upload(file, new File(['x'], 'photo.png', { type: 'image/png' }));
+            await screen.findByLabelText('Quitar photo.png');
+        };
+        return { onSend, user, attach };
+    };
+
+    it('sends the mark and the attachment together, and clears both', async () => {
+        const { onSend, user, attach } = renderWithUpload();
+
+        await attach();
+        await user.type(box(), 'mirá @an');
+        await user.click(screen.getByRole('option', { name: '@Ana María' }));
+        await user.type(box(), '{Enter}');
+
+        expect(onSend).toHaveBeenCalledWith(`mirá <@${ANA}> `, [photo]);
+        expect(box()).toHaveValue('');
+        expect(screen.queryByLabelText('Quitar photo.png')).not.toBeInTheDocument();
+    });
+
+    it('an attachment with no text can be sent', async () => {
+        const { onSend, user, attach } = renderWithUpload();
+
+        await attach();
+        await user.click(screen.getByLabelText('Enviar mensaje'));
+
+        expect(onSend).toHaveBeenCalledWith('', [photo]);
     });
 });
 

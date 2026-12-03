@@ -4,6 +4,7 @@ import type {
     ConnectionState,
     InvalidateFrame,
     MentionFrame,
+    MessageAttachment,
     MessageCreatedFrame,
     NotificationSettingsUpdatedFrame,
     ReadStateUpdatedFrame,
@@ -28,7 +29,7 @@ export interface RealtimeContextValue {
     status: RealtimeStatus;
     state: ChatState;
     maxLength: number;
-    send: (channelId: string, content: string) => void;
+    send: (channelId: string, content: string, attachments?: MessageAttachment[]) => void;
     retry: (clientMessageId: string) => void;
     discard: (clientMessageId: string) => void;
     lastRejected: RejectedMessage | null;

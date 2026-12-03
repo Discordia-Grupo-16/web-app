@@ -82,6 +82,8 @@ export const resetOf = (setting: NotificationSetting): NotificationSetting => ({
     ...setting,
     level: null,
     muted: false,
+    // +1 and not +0: the store only applies a strictly newer setting, so a reset dated like the
+    // setting it removes would be discarded and the old setting would stay.
     updatedAt: new Date(Date.parse(setting.updatedAt) + 1).toISOString(),
 });
 

@@ -6,7 +6,7 @@ import {
   type PublicProfileSource,
   type RejectedMessage,
 } from '@discordia/core';
-import type { MentionsDto, User } from '@discordia/api';
+import type { MentionsDto, MessageAttachment, User } from '@discordia/api';
 import { UnreadMarks } from '@/shared/ui/UnreadMarks';
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
@@ -67,7 +67,7 @@ describe('MessageComposer with mentions (SCRUM-47)', () => {
     expect(suggestion('@Ana María')).toBeNull();
 
     await user.press(screen.getByLabelText('Enviar mensaje'));
-    expect(onSend).toHaveBeenCalledWith(`hola <@${ANA}> `);
+    expect(onSend).toHaveBeenCalledWith(`hola <@${ANA}> `, undefined);
   });
 
   it('with MENTION_EVERYONE it offers the roles and @everyone', async () => {
@@ -103,6 +103,58 @@ describe('MessageComposer with mentions (SCRUM-47)', () => {
 
     expect(input()).toHaveDisplayValue('hola @Ana María');
     expect(screen.getByText('Un mensaje puede mencionar como máximo a 20 personas y 5 roles.')).toBeOnTheScreen();
+  });
+});
+
+describe('MessageComposer with mentions and attachments', () => {
+  const photo: MessageAttachment = { url: 'https://cdn/photo.png', filename: 'photo.png', contentType: 'image/png' };
+
+  // The two features share the send: a mark must not cost the attachment, nor the attachment the
+  // mark, and neither may be left behind for the next message.
+  const renderWithAttach = async () => {
+    const onSend = jest.fn();
+    const user = userEvent.setup();
+    await render(
+      <MessageComposer
+        channelName="general"
+        status="open"
+        maxLength={2000}
+        rejected={null}
+        onSend={onSend}
+        onAttach={jest.fn().mockResolvedValue(photo)}
+        onRejectedHandled={jest.fn()}
+        canSendMessages
+        mentionDirectory={directory}
+        canMentionEveryone
+      />,
+    );
+    const attach = async () => {
+      await user.press(screen.getByLabelText('Adjuntar archivo'));
+      await screen.findByLabelText('Quitar photo.png');
+    };
+    return { onSend, user, attach };
+  };
+
+  it('sends the mark and the attachment together, and clears both', async () => {
+    const { onSend, user, attach } = await renderWithAttach();
+
+    await attach();
+    await user.type(input(), 'mirá @an');
+    await user.press(suggestion('@Ana María')!);
+    await user.press(screen.getByLabelText('Enviar mensaje'));
+
+    expect(onSend).toHaveBeenCalledWith(`mirá <@${ANA}> `, [photo]);
+    expect(input()).toHaveDisplayValue('');
+    expect(screen.queryByLabelText('Quitar photo.png')).toBeNull();
+  });
+
+  it('an attachment with no text can be sent', async () => {
+    const { onSend, user, attach } = await renderWithAttach();
+
+    await attach();
+    await user.press(screen.getByLabelText('Enviar mensaje'));
+
+    expect(onSend).toHaveBeenCalledWith('', [photo]);
   });
 });
 

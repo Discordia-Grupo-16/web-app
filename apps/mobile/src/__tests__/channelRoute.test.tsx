@@ -30,7 +30,15 @@ jest.mock('@/shared/hooks/useFocusedPolling', () => ({
     mockPollTicks.push(tick);
   },
 }));
-jest.mock('@/features/chat', () => ({ ChannelScreen: () => <MockText>pantalla del chat</MockText> }));
+// The chat draws the header (it owns the search button), so what the route adds to it arrives as a prop.
+jest.mock('@/features/chat', () => ({
+  ChannelScreen: ({ headerAccessory }: { headerAccessory?: React.ReactNode }) => (
+    <>
+      <MockText>pantalla del chat</MockText>
+      {headerAccessory}
+    </>
+  ),
+}));
 jest.mock('@/features/voice', () => ({
   VoiceChannelScreen: ({ channel, canJoin }: { channel: { name: string }; canJoin: boolean }) => (
     <MockText>{`voz de ${channel.name}: ${canJoin ? 'puede unirse' : 'sin permiso'}`}</MockText>
@@ -131,9 +139,6 @@ describe('la ruta del canal de voz (CA2 de SCRUM-51, Unirse a canal de voz de se
 
     await render(<ChannelRoute />);
 
-    const options = mockNavigation.setOptions.mock.calls.map(([o]) => o).find(o => o.headerRight);
-    expect(options).toBeDefined();
-    await render(options.headerRight());
     expect(screen.getByLabelText('Notificaciones del canal')).toBeTruthy();
   });
 
@@ -143,6 +148,6 @@ describe('la ruta del canal de voz (CA2 de SCRUM-51, Unirse a canal de voz de se
     await render(<ChannelRoute />);
     await act(async () => {});
 
-    expect(mockNavigation.setOptions.mock.calls.some(([o]) => o.headerRight)).toBe(false);
+    expect(screen.queryByLabelText('Notificaciones del canal')).toBeNull();
   });
 });

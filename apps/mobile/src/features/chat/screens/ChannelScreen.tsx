@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { View, ActivityIndicator, Alert } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { View, ActivityIndicator, Alert, Pressable, Text } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import {
   ADD_REACTIONS,
@@ -14,6 +14,7 @@ import { serversService } from '@/shared/api';
 import { isGoneError } from '@discordia/api';
 import type { Role, ServerMember } from '@discordia/api';
 import { ChatScreen } from '../components/ChatScreen';
+import { SearchScreen } from '../components/SearchScreen';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 import { useScreenVisible } from '@/shared/hooks/useScreenVisible';
 
@@ -21,9 +22,15 @@ interface ChannelScreenProps {
   /** Who can be mentioned and what each mark is called (SCRUM-47). Loaded by the route. */
   members?: ServerMember[];
   roles?: Role[];
+  /**
+   * Drawn in the header before the search button. The header has a single `headerRight`, so whatever
+   * the route adds there (the notification bell, SCRUM-78) has to come through here: set on its own,
+   * one would replace the other.
+   */
+  headerAccessory?: ReactNode;
 }
 
-export function ChannelScreen({ members, roles }: ChannelScreenProps = {}) {
+export function ChannelScreen({ members, roles, headerAccessory }: ChannelScreenProps = {}) {
   const { serverId, channelId, name } = useLocalSearchParams<{ serverId: string; channelId: string; name?: string }>();
   const navigation = useNavigation();
   const router = useRouter();
@@ -31,11 +38,28 @@ export function ChannelScreen({ members, roles }: ChannelScreenProps = {}) {
   // null while unknown. The chat is not drawn until it is: a composer that appears usable and
   // then blocks itself looks broken, and the web does not do that either.
   const [permissions, setPermissions] = useState<number | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const goneRef = useRef(false);
 
   useEffect(() => {
-    if (channelName !== null) navigation.setOptions({ title: `#${channelName}` });
-  }, [channelName, navigation]);
+    if (channelName !== null) {
+      navigation.setOptions({
+        title: `#${channelName}`,
+        headerRight: () => (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {headerAccessory}
+            <Pressable
+              onPress={() => setSearchOpen(o => !o)}
+              style={{ marginRight: 8, padding: 4 }}
+              accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar mensajes'}
+            >
+              <Text style={{ color: '#b9bbbe', fontSize: 18 }}>{searchOpen ? '✕' : '🔍'}</Text>
+            </Pressable>
+          </View>
+        ),
+      });
+    }
+  }, [channelName, navigation, searchOpen, headerAccessory]);
 
   // The server is fetched even when the name came in the params, because `my_permissions` comes
   // with it and decides whether the composer is usable.
@@ -109,6 +133,15 @@ export function ChannelScreen({ members, roles }: ChannelScreenProps = {}) {
       <View className="flex-1 items-center justify-center bg-[#23272a]">
         <ActivityIndicator size="large" color="#7289da" />
       </View>
+    );
+  }
+
+  if (searchOpen) {
+    return (
+      <SearchScreen
+        serverId={serverId}
+        onClose={() => setSearchOpen(false)}
+      />
     );
   }
 

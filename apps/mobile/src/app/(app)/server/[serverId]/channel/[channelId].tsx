@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { Channel } from '@discordia/api';
@@ -19,13 +19,12 @@ type ChannelInfo = Pick<Channel, 'name' | 'type'>;
 function TextChannel({ serverId, channelId, name }: { serverId: string; channelId: string; name: string }) {
   const { members } = useMembers(serverId);
   const { roles } = useRoles(serverId);
-  const navigation = useNavigation();
-  useEffect(() => {
-    navigation.setOptions({
-      headerRight: () => <ChannelNotificationButton channelId={channelId} serverId={serverId} channelName={name} />,
-    });
-  }, [navigation, channelId, serverId, name]);
-  return <ChannelScreen members={members} roles={roles} />;
+  // Memoized: the chat sets the header again whenever this changes.
+  const bell = useMemo(
+    () => <ChannelNotificationButton channelId={channelId} serverId={serverId} channelName={name} />,
+    [channelId, serverId, name],
+  );
+  return <ChannelScreen members={members} roles={roles} headerAccessory={bell} />;
 }
 
 // The channel screen: the chat or the call, depending on the channel type the channel list passes.
