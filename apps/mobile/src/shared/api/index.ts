@@ -9,13 +9,14 @@ import {
   createMessagesService,
   createReadStatesService,
   createReportsService,
+  createAuditLogService,
   createOwnershipService,
   createRolesService,
   createServersService,
   createUserService,
   createVoiceService,
 } from '@discordia/api';
-import type { OwnershipTransferSource, ReportSource } from '@discordia/core';
+import type { AuditLogSource, OwnershipTransferSource, ReportSource } from '@discordia/core';
 import { API_BASE_URL, API_TIMEOUT_MS } from '@/shared/config/env';
 import { mobileAuthStorage } from '@/shared/session/authStorage';
 import { sessionExpiry } from '@/shared/session/sessionExpiry';
@@ -42,6 +43,10 @@ export const readStatesService = createReadStatesService(api);
 export const messagesService = createMessagesService(api);
 export const ownershipService = createOwnershipService(api);
 export const reportsService = createReportsService(api);
+export const auditLogService = createAuditLogService(api);
+
+// What the audit log hook of core needs: the page endpoint of community.
+export const auditLogSource: AuditLogSource = auditLogService;
 
 // What the report hooks of core need: the endpoints of community and chat. Creating only needs
 // to know it went fine.
