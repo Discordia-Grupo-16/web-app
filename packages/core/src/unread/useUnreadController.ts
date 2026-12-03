@@ -42,6 +42,7 @@ export const useUnreadController = ({ service, userId, logger }: UnreadControlle
     const subscribeReads = realtime?.onReadStateUpdated;
     const subscribeReconnects = realtime?.onReconnect;
     const subscribeInvalidates = realtime?.onInvalidate;
+    const subscribeMentions = realtime?.onMention;
 
     const [state, dispatch] = useReducer(unreadReducer, initialUnreadState);
 
@@ -142,6 +143,16 @@ export const useUnreadController = ({ service, userId, logger }: UnreadControlle
             offReconnects();
         };
     }, [userId, subscribeMessages, subscribeReads, subscribeReconnects, scheduleReport, load]);
+
+    // A mention lights the channel's counter at once (SCRUM-47). The ones that went by while the socket
+    // was down come back in the mentionCount of the reload that follows the reconnection.
+    useEffect(() => {
+        if (!userId || !subscribeMentions) return;
+        return subscribeMentions((frame) => {
+            const open = active.current.channelId === frame.channelId && active.current.visible;
+            dispatch({ type: 'mention', frame, me: userId, suppress: open });
+        });
+    }, [userId, subscribeMentions]);
 
     // Messages only say what happens from now on: what a server already had when the user joined it
     // comes from the server. Without this, a new member saw its history as read until a reload.

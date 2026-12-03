@@ -1,6 +1,8 @@
+import type { MentionsDto } from '../messages/types';
 import type {
     ErrorFrame,
     InvalidateFrame,
+    MentionFrame,
     MessageAckFrame,
     MessageCreatedFrame,
     MessageUpdatedFrame,
@@ -73,6 +75,7 @@ export interface RealtimeEventMap {
     messageUpdated: (frame: MessageUpdatedFrame) => void;
     messageDeleted: (frame: MessageDeletedFrame) => void;
     messageReactions: (frame: MessageReactionsFrame) => void;
+    mention: (frame: MentionFrame) => void;
     invalidate: (frame: InvalidateFrame) => void;
     voiceParticipants: (frame: VoiceParticipantsUpdatedFrame) => void;
     readStateUpdated: (frame: ReadStateUpdatedFrame) => void;
@@ -104,6 +107,24 @@ function resolveWebSocketImpl(injected?: WebSocketConstructor): WebSocketConstru
 // Builds the query manually instead of `new URL(...).searchParams`: React
 // Native's URL polyfill can throw "not implemented" on searchParams.set, and
 // this module has to work unchanged on mobile.
+/**
+ * The mentions of a frame, or the empty value when they are missing or malformed (SCRUM-47). A frame
+ * from a `chat` older than SCRUM-47, or from an old instance during a deploy, carries no `mentions`;
+ * the message is still good, it just mentions no one, so it is completed instead of dropped.
+ */
+function mentionsOf(value: unknown): MentionsDto {
+    const m = value as Partial<MentionsDto> | null | undefined;
+    if (
+        m &&
+        Array.isArray(m.userIds) &&
+        Array.isArray(m.roleIds) &&
+        typeof m.everyone === 'boolean'
+    ) {
+        return { userIds: m.userIds, roleIds: m.roleIds, everyone: m.everyone };
+    }
+    return { userIds: [], roleIds: [], everyone: false };
+}
+
 function buildConnectionUrl(baseUrl: string, ticket: string): string {
     const separator = baseUrl.includes('?') ? '&' : '?';
     return `${baseUrl}${separator}ticket=${encodeURIComponent(ticket)}`;
@@ -136,6 +157,7 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
         messageUpdated: new Set(),
         messageDeleted: new Set(),
         messageReactions: new Set(),
+        mention: new Set(),
         invalidate: new Set(),
         voiceParticipants: new Set(),
         readStateUpdated: new Set(),
@@ -196,10 +218,10 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
             }
             switch (frame.type) {
                 case 'message.ack':
-                    emit('ack', frame);
+                    emit('ack', { ...frame, mentions: mentionsOf(frame.mentions) });
                     break;
                 case 'message.created':
-                    emit('messageCreated', frame);
+                    emit('messageCreated', { ...frame, mentions: mentionsOf(frame.mentions) });
                     break;
                 case 'message.updated':
                     // Without these fields there is nothing to apply or to order the edit by.
@@ -209,7 +231,7 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
                         typeof frame.content === 'string' &&
                         typeof frame.editedAt === 'string'
                     ) {
-                        emit('messageUpdated', frame);
+                        emit('messageUpdated', { ...frame, mentions: mentionsOf(frame.mentions) });
                     }
                     break;
                 case 'message.deleted':
@@ -227,6 +249,19 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
                         typeof frame.reactionsVersion === 'number'
                     ) {
                         emit('messageReactions', frame);
+                    }
+                    break;
+                case 'mention':
+                    // Without these fields the notice cannot be placed in a channel, deduplicated by
+                    // message, ordered, or recognised as the user's own.
+                    if (
+                        typeof frame.messageId === 'string' &&
+                        typeof frame.channelId === 'string' &&
+                        typeof frame.serverId === 'string' &&
+                        typeof frame.authorId === 'string' &&
+                        typeof frame.createdAt === 'string'
+                    ) {
+                        emit('mention', frame);
                     }
                     break;
                 case 'invalidate':

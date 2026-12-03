@@ -1,4 +1,4 @@
-import type { ChannelUnread, MessageCreatedFrame, ReadState } from '@discordia/api';
+import type { ChannelUnread, MentionFrame, MessageCreatedFrame, ReadState } from '@discordia/api';
 
 export interface ChannelUnreadEntry {
     serverId: string;
@@ -11,7 +11,16 @@ export interface ChannelUnreadEntry {
      * because a message of the user's own is the last one and still does not count as unread.
      */
     unread: boolean;
+    /** Unread messages that mention the user (SCRUM-47). Back to 0 when the channel is read. */
     mentionCount: number;
+    /**
+     * Up to which message the server already counted the mentions: the last message of the answer it
+     * came from. A `mention` frame at or before it is already in `mentionCount`. Absent when the
+     * channel was not in an answer.
+     */
+    mentionsCountedThrough?: { at: string; id: string };
+    /** The messages whose `mention` frame was already counted, so a repeated frame does not add again. */
+    mentionedIds?: string[];
 }
 
 export interface UnreadState {
@@ -26,9 +35,14 @@ export type UnreadAction =
      */
     | { type: 'messageCreated'; frame: MessageCreatedFrame; me: string; suppress: boolean }
     | { type: 'readStateUpdated'; states: ReadState[] }
+    /** `suppress` is as in `messageCreated`: a mention in the channel the user is looking at is seen. */
+    | { type: 'mention'; frame: MentionFrame; me: string; suppress: boolean }
     | { type: 'reset' };
 
 export const initialUnreadState: UnreadState = { byChannel: {} };
+
+/** The server stops counting here, and the indicators show "99+" from 100. */
+export const MAX_MENTION_COUNT = 100;
 
 /**
  * Orders two positions of a channel by (date, id), the same tuple the server uses
@@ -73,11 +87,20 @@ const fromServer = (item: ChannelUnread): ChannelUnreadEntry => ({
     lastReadAt: item.lastReadAt,
     unread: item.unread,
     mentionCount: item.mentionCount,
+    mentionsCountedThrough: { at: item.lastMessageAt, id: item.lastMessageId },
+});
+
+/** A channel the user caught up with has nothing pending: no longer unread, and no mentions. */
+const asRead = (entry: ChannelUnreadEntry): ChannelUnreadEntry => ({
+    ...entry,
+    unread: false,
+    mentionCount: 0,
+    mentionedIds: [],
 });
 
 const withRead = (entry: ChannelUnreadEntry, read: ChannelUnreadEntry): ChannelUnreadEntry => {
     const merged = { ...entry, lastReadMessageId: read.lastReadMessageId, lastReadAt: read.lastReadAt };
-    return caughtUp(merged) ? { ...merged, unread: false } : merged;
+    return caughtUp(merged) ? asRead(merged) : merged;
 };
 
 export const unreadReducer = (state: UnreadState, action: UnreadAction): UnreadState => {
@@ -111,6 +134,7 @@ export const unreadReducer = (state: UnreadState, action: UnreadAction): UnreadS
 
             const mine = frame.authorId === me;
             const next: ChannelUnreadEntry = {
+                ...current,
                 serverId: frame.serverId,
                 mentionCount: current?.mentionCount ?? 0,
                 lastMessageId: frame.messageId,
@@ -123,10 +147,40 @@ export const unreadReducer = (state: UnreadState, action: UnreadAction): UnreadS
                 // What the user writes is read: another device must not show it as news.
                 next.lastReadMessageId = frame.messageId;
                 next.lastReadAt = frame.createdAt;
-                next.unread = false;
-            } else if (!suppress) {
-                next.unread = true;
+                return { byChannel: { ...state.byChannel, [frame.channelId]: asRead(next) } };
             }
+            if (!suppress) next.unread = true;
+            return { byChannel: { ...state.byChannel, [frame.channelId]: next } };
+        }
+
+        case 'mention': {
+            const { frame, me, suppress } = action;
+            // With @everyone the author gets the notice too. And what the user is looking at is seen.
+            if (frame.authorId === me || suppress) return state;
+            const current = state.byChannel[frame.channelId];
+            const position = { at: frame.createdAt, id: frame.messageId };
+            if (current) {
+                if (current.mentionedIds?.includes(frame.messageId)) return state;
+                // Already in the count the server gave, or already read: a late or repeated frame.
+                const counted = current.mentionsCountedThrough;
+                if (counted && comparePositions(position, counted) <= 0) return state;
+                const read = readOf(current);
+                if (read && comparePositions(position, read) <= 0) return state;
+            }
+            // The notice comes after its message.created, but if it ever came first it still says
+            // that message exists: it becomes the last one, and that message.created is then old news.
+            const newer = !current || comparePositions(position, lastOf(current)) > 0;
+            const next: ChannelUnreadEntry = {
+                ...current,
+                serverId: frame.serverId,
+                lastMessageId: newer ? frame.messageId : current.lastMessageId,
+                lastMessageAt: newer ? frame.createdAt : current.lastMessageAt,
+                lastReadMessageId: current?.lastReadMessageId ?? null,
+                lastReadAt: current?.lastReadAt ?? null,
+                unread: true,
+                mentionCount: Math.min((current?.mentionCount ?? 0) + 1, MAX_MENTION_COUNT),
+                mentionedIds: [...(current?.mentionedIds ?? []), frame.messageId],
+            };
             return { byChannel: { ...state.byChannel, [frame.channelId]: next } };
         }
 

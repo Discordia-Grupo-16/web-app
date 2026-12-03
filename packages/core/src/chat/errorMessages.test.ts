@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteErrorText, editErrorText, reactionErrorText } from './errorMessages';
+import { deleteErrorText, editErrorText, reactionErrorText, rejectionMessage } from './errorMessages';
 
 const httpError = (status: number) => Object.assign(new Error('http'), { response: { status } });
 
@@ -49,5 +49,13 @@ describe('reactionErrorText', () => {
     it('falls back to the generic text without an HTTP answer', () => {
         expect(reactionErrorText(new Error('Network Error'))).toBe('No se pudo reaccionar. Probá de nuevo.');
         expect(reactionErrorText(undefined)).toBe('No se pudo reaccionar. Probá de nuevo.');
+    });
+});
+
+describe('rejectionMessage', () => {
+    it('says what to fix for each text the server sent back to the composer', () => {
+        expect(rejectionMessage('EMPTY_MESSAGE', 2000)).toBe('No se puede enviar un mensaje vacío.');
+        expect(rejectionMessage('MESSAGE_TOO_LONG', 500)).toBe('El mensaje supera el límite de 500 caracteres.');
+        expect(rejectionMessage('TOO_MANY_MENTIONS', 2000)).toBe('Un mensaje puede mencionar como máximo a 20 personas y 5 roles.');
     });
 });

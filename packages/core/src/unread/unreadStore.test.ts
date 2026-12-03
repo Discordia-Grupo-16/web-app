@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChannelUnread, MessageCreatedFrame, ReadState } from '@discordia/api';
+import type { ChannelUnread, MentionFrame, MessageCreatedFrame, ReadState } from '@discordia/api';
 import {
     channelMentionCount,
     comparePositions,
@@ -7,6 +7,7 @@ import {
     initialUnreadState,
     isChannelUnread,
     isServerUnread,
+    MAX_MENTION_COUNT,
     serverMentionCount,
     unreadReducer,
     type UnreadState,
@@ -39,6 +40,7 @@ const created = (n: number, overrides: Partial<MessageCreatedFrame> = {}): Messa
     content: 'hola',
     createdAt: at(n),
     clientMessageId: `cm${n}`,
+    mentions: { userIds: [], roleIds: [], everyone: false },
     ...overrides,
 });
 
@@ -56,6 +58,19 @@ const onMessage = (state: UnreadState, frame: MessageCreatedFrame, suppress = fa
     unreadReducer(state, { type: 'messageCreated', frame, me: ME, suppress });
 
 const onRead = (state: UnreadState, ...states: ReadState[]) => unreadReducer(state, { type: 'readStateUpdated', states });
+
+const mention = (n: number, overrides: Partial<MentionFrame> = {}): MentionFrame => ({
+    type: 'mention',
+    messageId: `m${n}`,
+    channelId: 'c1',
+    serverId: 's1',
+    authorId: OTHER,
+    createdAt: at(n),
+    ...overrides,
+});
+
+const onMention = (state: UnreadState, frame: MentionFrame, suppress = false) =>
+    unreadReducer(state, { type: 'mention', frame, me: ME, suppress });
 
 describe('comparePositions', () => {
     it('orders by date first and the id only breaks ties', () => {
@@ -233,6 +248,119 @@ describe('readStateUpdated', () => {
         const after = onRead(before, read(2), read(2, { channelId: 'c2' }));
 
         expect(hasAnyUnread(after)).toBe(false);
+    });
+});
+
+describe('mention (SCRUM-47)', () => {
+    // Read up to m2: what comes after is news.
+    const caughtUp = () => loaded(item({ unread: false, lastReadMessageId: 'm2', lastReadAt: at(2) }));
+
+    it('adds one to the channel and to its server, after the message that carries it', () => {
+        const state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        expect(serverMentionCount(state, 's1')).toBe(1);
+        expect(isChannelUnread(state, 'c1')).toBe(true);
+    });
+
+    it('the same notice twice counts once: the client counts distinct messages', () => {
+        const once = onMention(onMessage(caughtUp(), created(3)), mention(3));
+
+        expect(onMention(once, mention(3))).toBe(once);
+    });
+
+    it('two mentions in two messages count two', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = onMention(onMessage(state, created(4)), mention(4));
+
+        expect(channelMentionCount(state, 'c1')).toBe(2);
+    });
+
+    it('a notice of the user\'s own message does nothing: @everyone reaches the author too', () => {
+        // Without its message.created first, which would already mark it as read.
+        const state = caughtUp();
+
+        expect(onMention(state, mention(3, { authorId: ME }))).toBe(state);
+    });
+
+    it('in the channel the user is looking at it does nothing: the mention is seen', () => {
+        const state = onMessage(caughtUp(), created(3), true);
+
+        expect(onMention(state, mention(3), true)).toBe(state);
+    });
+
+    it('a notice that arrives before its message still lights the channel, and the message adds nothing', () => {
+        let state = onMention(caughtUp(), mention(3));
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        expect(state.byChannel.c1.lastMessageId).toBe('m3');
+
+        state = onMessage(state, created(3));
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        expect(isChannelUnread(state, 'c1')).toBe(true);
+    });
+
+    it('a notice for a channel the client had not seen creates it', () => {
+        const state = onMention(initialUnreadState, mention(1, { channelId: 'new', serverId: 's9' }));
+
+        expect(channelMentionCount(state, 'new')).toBe(1);
+        expect(serverMentionCount(state, 's9')).toBe(1);
+    });
+
+    it('a notice already in the count the server answered does not add again', () => {
+        // The answer was built after m3 was saved: its mentionCount already includes it.
+        const state = loaded(item({ lastMessageId: 'm3', lastMessageAt: at(3), mentionCount: 1 }));
+
+        expect(onMention(state, mention(3))).toBe(state);
+        expect(channelMentionCount(onMention(state, mention(4)), 'c1')).toBe(2);
+    });
+
+    it('a late notice of a message the user already read does nothing', () => {
+        const state = loaded(item({ lastMessageId: 'm4', lastMessageAt: at(4), lastReadMessageId: 'm4', lastReadAt: at(4), unread: false }));
+        // Not in an answer, so only the read can tell it is old.
+        const { mentionsCountedThrough: _, ...entry } = state.byChannel.c1;
+        const withoutCount = { byChannel: { c1: entry } };
+
+        expect(onMention(withoutCount, mention(3))).toBe(withoutCount);
+    });
+
+    it('reading the channel brings the counter back to 0, and the next message does not bring it back', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = onRead(state, read(3));
+        expect(channelMentionCount(state, 'c1')).toBe(0);
+        expect(state.byChannel.c1.mentionCount).toBe(0);
+
+        state = onMessage(state, created(4));
+        expect(isChannelUnread(state, 'c1')).toBe(true);
+        expect(channelMentionCount(state, 'c1')).toBe(0);
+    });
+
+    it('a message of the user clears the mentions before it: writing in the channel is reading it', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = onMessage(state, created(4, { authorId: ME }));
+
+        expect(state.byChannel.c1.mentionCount).toBe(0);
+    });
+
+    it('an answer that already includes the mention replaces the local count instead of adding to it', () => {
+        let state = onMention(onMessage(caughtUp(), created(3)), mention(3));
+        state = unreadReducer(state, { type: 'loaded', items: [item({ lastMessageId: 'm3', lastMessageAt: at(3), mentionCount: 1 })] });
+
+        expect(channelMentionCount(state, 'c1')).toBe(1);
+        // And a repeated notice after it is still not counted.
+        expect(channelMentionCount(onMention(state, mention(3)), 'c1')).toBe(1);
+    });
+
+    it('stops at the same cap as the server', () => {
+        let state = loaded(item({ mentionCount: MAX_MENTION_COUNT }));
+        state = onMention(state, mention(5));
+
+        expect(channelMentionCount(state, 'c1')).toBe(MAX_MENTION_COUNT);
+    });
+
+    it('reset forgets the mentions', () => {
+        const state = onMention(caughtUp(), mention(3));
+
+        expect(unreadReducer(state, { type: 'reset' })).toBe(initialUnreadState);
     });
 });
 
