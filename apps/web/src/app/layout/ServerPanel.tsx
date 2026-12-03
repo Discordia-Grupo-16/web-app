@@ -9,6 +9,7 @@ import {
     MANAGE_CHANNELS,
     MANAGE_ROLES,
     MANAGE_SERVER,
+    MODERATE_MEMBERS,
     NONE,
     OWNERSHIP_TEXTS,
     PERMISSION_COPY,
@@ -140,6 +141,7 @@ export const ServerPanel = () => {
     // members load, so it does not flash.
     const offerLeave = !isOwner || (!loadingMembers && members.length > 1);
     const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+    const canModerateMembers = hasPermission(permissions, MODERATE_MEMBERS);
     // "Generar invitación": invita quien tiene CREATE_INVITE. El owner lo tiene siempre.
     const canInvite = hasPermission(permissions, CREATE_INVITE);
 
@@ -204,7 +206,7 @@ export const ServerPanel = () => {
                 actions={serverId && (
                     <>
                         {canInvite && <InviteButton serverId={serverId} />}
-                        {canManageServer && (
+                        {canModerateMembers && (
                             <button
                                 onClick={() => setShowBannedWords(true)}
                                 title="Palabras baneadas"
@@ -235,7 +237,7 @@ export const ServerPanel = () => {
                     onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
                 />
             )}
-            {showBannedWords && serverId && (
+            {showBannedWords && canModerateMembers && serverId && (
                 <BannedWordsModal
                     key={serverId}
                     serverId={serverId}

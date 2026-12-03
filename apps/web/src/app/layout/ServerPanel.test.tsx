@@ -10,6 +10,7 @@ import {
     MANAGE_CHANNELS,
     MANAGE_ROLES,
     MANAGE_SERVER,
+    MODERATE_MEMBERS,
     PERMISSION_COPY,
     PublicProfilesProvider,
     SEND_MESSAGES,
@@ -281,6 +282,26 @@ describe('ServerPanel: configuración del servidor', () => {
 
         expect(await screen.findByRole('heading', { name: 'Configuración del servidor' })).toBeInTheDocument();
         expect(screen.getByDisplayValue('Discordia')).toBeInTheDocument();
+    });
+});
+
+describe('ServerPanel: palabras baneadas', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('ofrece administrarlas con MODERATE_MEMBERS, sin requerir MANAGE_SERVER', async () => {
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
+
+        expect(screen.getByRole('button', { name: 'Administrar palabras baneadas' })).toBeInTheDocument();
+        expect(screen.queryByTitle('Configuración del servidor')).not.toBeInTheDocument();
+    });
+
+    it('no las ofrece con MANAGE_SERVER solamente', async () => {
+        await renderPanel(VIEW_CHANNEL | MANAGE_SERVER);
+
+        expect(screen.queryByRole('button', { name: 'Administrar palabras baneadas' })).not.toBeInTheDocument();
+        expect(screen.getByTitle('Configuración del servidor')).toBeInTheDocument();
     });
 });
 

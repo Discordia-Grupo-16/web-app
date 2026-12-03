@@ -10,6 +10,7 @@ import {
   MANAGE_CHANNELS,
   MANAGE_ROLES,
   MANAGE_SERVER,
+  MODERATE_MEMBERS,
   NONE,
   OWNERSHIP_TEXTS,
   PERMISSION_COPY,
@@ -171,6 +172,7 @@ export default function ServerScreen() {
   const canManageRoles = hasPermission(permissions, MANAGE_ROLES);
 
   const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+  const canModerateMembers = hasPermission(permissions, MODERATE_MEMBERS);
 
     const pending = transfer.view.kind === 'pending';
     const renderMemberActions = isOwner
@@ -283,24 +285,28 @@ export default function ServerScreen() {
             onTransferRequested={() => scrollRef.current?.scrollTo({ y: membersY.current, animated: true })}
           />
         )}
-          {canManageServer && (
+          {(canModerateMembers || canManageServer) && (
             <View className="mt-2 flex-row gap-3">
-              <TouchableOpacity
-                onPress={() => setShowBannedWords(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Administrar palabras baneadas"
-                className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
-              >
-                <Text className="text-[#7289da] font-bold">🚫 Palabras baneadas</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setShowSettings(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Configuración del servidor"
-                className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
-              >
-                <Text className="text-[#7289da] font-bold">⚙ Configuración</Text>
-              </TouchableOpacity>
+              {canModerateMembers && (
+                <TouchableOpacity
+                  onPress={() => setShowBannedWords(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Administrar palabras baneadas"
+                  className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+                >
+                  <Text className="text-[#7289da] font-bold">🚫 Palabras baneadas</Text>
+                </TouchableOpacity>
+              )}
+              {canManageServer && (
+                <TouchableOpacity
+                  onPress={() => setShowSettings(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Configuración del servidor"
+                  className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+                >
+                  <Text className="text-[#7289da] font-bold">⚙ Configuración</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
         </ScrollView>
@@ -311,7 +317,7 @@ export default function ServerScreen() {
             onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
           />
         )}
-        {showBannedWords && (
+        {showBannedWords && canModerateMembers && (
           <BannedWordsModal
             serverId={server.id}
             onClose={() => setShowBannedWords(false)}

@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { OwnershipTransfer, Server, ServerMember } from '@discordia/api';
-import { ADMINISTRATOR, CREATE_INVITE, MANAGE_SERVER, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
+import { ADMINISTRATOR, CREATE_INVITE, MANAGE_SERVER, MODERATE_MEMBERS, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
 import { bannedWordsService, membersService, ownershipSource, serversService } from '@/shared/api';
 import ServerScreen from '@/app/(app)/server/[serverId]/index';
 
@@ -183,13 +183,22 @@ describe('la pantalla del servidor: palabras baneadas', () => {
     jest.mocked(ownershipSource.getServerTransfer).mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
   });
 
-  it('solo ofrece gestionarlas a quien tiene MANAGE_SERVER', async () => {
-    await renderScreen(VIEW_CHANNEL | MANAGE_SERVER, 'owner');
+  it('ofrece gestionarlas a quien tiene MODERATE_MEMBERS sin requerir MANAGE_SERVER', async () => {
+    await renderScreen(VIEW_CHANNEL | MODERATE_MEMBERS, 'owner');
 
     expect(screen.getByLabelText('Administrar palabras baneadas')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Configuración del servidor')).not.toBeOnTheScreen();
   });
 
-  it('no ofrece gestionarlas sin MANAGE_SERVER', async () => {
+  it('no ofrece gestionarlas con MANAGE_SERVER solamente', async () => {
+    await renderScreen(VIEW_CHANNEL | MANAGE_SERVER, 'owner');
+
+    expect(screen.queryByLabelText('Administrar palabras baneadas')).not.toBeOnTheScreen();
+    expect(screen.getByLabelText('Configuración del servidor')).toBeOnTheScreen();
+    expect(bannedWordsService.list).not.toHaveBeenCalled();
+  });
+
+  it('no ofrece gestionarlas sin MODERATE_MEMBERS', async () => {
     await renderScreen(VIEW_CHANNEL, 'owner');
 
     expect(screen.queryByLabelText('Administrar palabras baneadas')).not.toBeOnTheScreen();
