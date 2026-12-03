@@ -40,6 +40,7 @@ import { EditServerModal, LeaveServerButton, ServerHeader, useCurrentServer } fr
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
 import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
+import { ModerationSection } from './ModerationSection';
 import { newClientId } from '@/shared/ids/newClientId';
 
 const NO_PARTICIPANTS: VoiceParticipant[] = [];
@@ -352,11 +353,13 @@ export const ServerPanel = () => {
                             server says the caller has the bit, and hiding every section a second
                             time would blink the panel. The section waits on its own instead. */}
                         {canModerate && (
-                            <ReportsNavSection
-                                serverId={serverId}
-                                pendingGroups={reportSummary.pendingGroups}
-                                active={reportsOpen}
-                            />
+                            <ModerationSection>
+                                <ReportsNavSection
+                                    serverId={serverId}
+                                    pendingGroups={reportSummary.pendingGroups}
+                                    active={reportsOpen}
+                                />
+                            </ModerationSection>
                         )}
                         {canBan && !loadingBans && (
                             <BansSection

@@ -401,11 +401,12 @@ describe('ServerPanel: reportes', () => {
         vi.clearAllMocks();
     });
 
-    it('MODERATE_MEMBERS muestra la sección de reportes y el contador junto al nombre', async () => {
+    it('MODERATE_MEMBERS muestra la sección Moderación con Reportes y el contador junto al nombre', async () => {
         vi.mocked(reportSource.getPendingGroupCount).mockResolvedValue(2);
 
         await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
 
+        expect(await screen.findByText('Moderación')).toBeInTheDocument();
         const link = await screen.findByRole('link', { name: /Reportes/ });
         expect(link).toHaveAttribute('href', '/servers/srv/reports');
         expect(await screen.findAllByLabelText('2 reportes pendientes')).toHaveLength(2);
@@ -415,6 +416,7 @@ describe('ServerPanel: reportes', () => {
     it('sin MODERATE_MEMBERS no hay sección ni contador, y no se pide nada', async () => {
         await renderPanel(VIEW_CHANNEL);
 
+        expect(screen.queryByText('Moderación')).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: /Reportes/ })).not.toBeInTheDocument();
         expect(reportSource.getPendingGroupCount).not.toHaveBeenCalled();
     });
