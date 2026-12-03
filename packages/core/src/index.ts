@@ -55,3 +55,5 @@ export * from './reports/listErrors';
 export * from './reports/useReportSummary';
 export * from './reports/useReportGroups';
 export type * from './auditLog/types';
+export * from './auditLog/texts';
+export * from './auditLog/errors';
