@@ -30,7 +30,7 @@ describe('UserProfileSection', () => {
     });
 
     it('obtiene el perfil al montar el componente', async () => {
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={vi.fn()} />);
 
         await waitFor(() => {
             expect(getOwnProfile).toHaveBeenCalled();
@@ -42,7 +42,7 @@ describe('UserProfileSection', () => {
     });
 
     it('abre el popup del perfil al hacer clic en la sección y permite cerrar sesión', async () => {
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={vi.fn()} />);
         const user = userEvent.setup();
 
         const logoutButton = screen.getByTitle('Cerrar sesión');
@@ -60,7 +60,7 @@ describe('UserProfileSection', () => {
         getOwnProfile.mockRejectedValue(new Error('Network Error') as never);
         const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
 
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={vi.fn()} />);
 
         await waitFor(() => {
             expect(getOwnProfile).toHaveBeenCalled();
