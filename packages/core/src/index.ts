@@ -59,3 +59,4 @@ export * from './auditLog/texts';
 export * from './auditLog/errors';
 export * from './auditLog/views';
 export * from './auditLog/merge';
+export * from './auditLog/useAuditLog';
