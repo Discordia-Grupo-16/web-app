@@ -20,6 +20,7 @@ export const ConfirmModal = ({
     <div
         className="fixed inset-0 z-50 flex items-center justify-center"
         style={{ background: 'rgba(0,0,0,0.7)' }}
+        onClick={onCancel}
     >
         <div
             className="relative w-full max-w-sm rounded-2xl p-6 shadow-2xl"
