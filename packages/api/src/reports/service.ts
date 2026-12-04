@@ -14,7 +14,7 @@ import type {
 const serverPath = (serverId: string) => `/api/v1/servers/${serverId}`;
 
 /**
- * Reports on a message or a user (ADR-0020). The reports live in community;
+ * Reports on a message or a user (ADR-0021). The reports live in community;
  * the copies of the reported messages, in chat. Every permission is decided by
  * the services: any member reports, only moderators list, count and review.
  */

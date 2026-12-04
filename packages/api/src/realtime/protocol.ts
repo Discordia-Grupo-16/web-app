@@ -109,7 +109,7 @@ export type InvalidateResource =
     | 'roles'
     | 'profile'
     | 'ownershipTransfers'
-    // The pending reports of a server and their counter. Only its moderators get it (ADR-0020).
+    // The pending reports of a server and their counter. Only its moderators get it (ADR-0021).
     | 'reports'
     // The moderation audit log of a server. Only whoever has VIEW_AUDIT_LOG gets it.
     | 'auditLog';
