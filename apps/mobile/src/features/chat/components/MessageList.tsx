@@ -239,6 +239,7 @@ export const MessageList = ({
                 canAddReactions={canAddReactions}
                 onReact={(emoji, reacted) => react(messageId, emoji, reacted)}
                 onOpenReactionPicker={() => setPickerFor(messageId)}
+                attachments={item.message.attachments}
                 mentions={item.message.mentions}
                 mentionNames={mentionDirectory.names}
                 highlighted={currentUser !== null && mentionsMe(item.message, currentUser.id, mentionDirectory.myRoleIds)}
