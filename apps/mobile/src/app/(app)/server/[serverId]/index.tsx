@@ -39,7 +39,7 @@ import { BansSection, MembersSection, useBans, useMembers } from '@/features/mem
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { ReportSheet, ReportsSection } from '@/features/reports';
 import { RolesSection, useRoles } from '@/features/roles';
-import { BannedWordsModal, EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
+import { BannedWordsModal, DeleteServerModal, EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
 import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
@@ -118,6 +118,7 @@ export default function ServerScreen() {
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
   const [showBannedWords, setShowBannedWords] = useState(false);
+  const [showDeleteServer, setShowDeleteServer] = useState(false);
   const {
     roles,
     loading: loadingRoles,
@@ -392,6 +393,16 @@ export default function ServerScreen() {
               )}
             </View>
           )}
+          {isOwner && (
+            <TouchableOpacity
+              onPress={() => setShowDeleteServer(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Eliminar servidor"
+              className="mt-2 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#ed4245]"
+            >
+              <Text className="text-[#ed4245] font-bold">🗑 Eliminar servidor</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
         {showSettings && (
           <EditServerModal
@@ -421,6 +432,13 @@ export default function ServerScreen() {
             serverName={server.name}
             transfer={transfer}
             onClose={() => setProposingTo(null)}
+          />
+        )}
+        {showDeleteServer && (
+          <DeleteServerModal
+            serverId={server.id}
+            serverName={server.name}
+            onClose={() => setShowDeleteServer(false)}
           />
         )}
     </SafeAreaView>

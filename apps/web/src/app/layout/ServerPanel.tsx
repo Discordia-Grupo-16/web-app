@@ -39,7 +39,7 @@ import { ServerNotificationButton } from '@/features/notifications';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { ReportDialog, ReportsNavSection } from '@/features/reports';
 import { RolesSection, useRoles } from '@/features/roles';
-import { EditServerModal, LeaveServerButton, ServerHeader, useCurrentServer } from '@/features/servers';
+import { DeleteServerModal, EditServerModal, LeaveServerButton, ServerHeader, useCurrentServer } from '@/features/servers';
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
 import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
@@ -119,6 +119,7 @@ export const ServerPanel = () => {
     const navigate = useNavigate();
     const [showSettings, setShowSettings] = useState(false);
     const [showBannedWords, setShowBannedWords] = useState(false);
+    const [showDeleteServer, setShowDeleteServer] = useState(false);
     const {
         roles,
         loading: loadingRoles,
@@ -416,6 +417,31 @@ export const ServerPanel = () => {
                     isOwner={isOwner}
                     pendingTransferTo={transfer.view.kind === 'pending' ? transfer.view.toName : null}
                     onTransferRequested={() => membersRef.current?.scrollIntoView?.({ behavior: 'smooth' })}
+                />
+            )}
+
+            {serverId && isOwner && (
+                <div
+                    className="flex items-center px-3 py-2"
+                    style={{ borderTop: offerLeave ? 'none' : '1px solid #202225', background: '#292b2f' }}
+                >
+                    <button
+                        onClick={() => setShowDeleteServer(true)}
+                        className="flex items-center gap-2 text-xs px-2 py-1 rounded w-full transition-colors"
+                        style={{ color: '#ed4245' }}
+                        onMouseEnter={e => (e.currentTarget.style.background = 'rgba(237,66,69,0.1)')}
+                        onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                    >
+                        🗑 Eliminar servidor
+                    </button>
+                </div>
+            )}
+
+            {showDeleteServer && serverId && server && (
+                <DeleteServerModal
+                    serverId={serverId}
+                    serverName={server.name}
+                    onClose={() => setShowDeleteServer(false)}
                 />
             )}
 
