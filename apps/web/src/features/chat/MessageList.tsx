@@ -47,6 +47,8 @@ interface MessageListProps {
     canAddReactions: boolean;
     /** Adds (`reacted: true`) or takes back a reaction. Rejects with the HTTP error if the server refuses. */
     onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
+    /** Opens the report dialog for someone else's message. Without it, no message offers "Reportar". */
+    onReportMessage?: (message: ChatMessage) => void;
     /** Names for the marks, the user's roles and who can be suggested while editing (SCRUM-47). */
     mentionDirectory?: MentionDirectory;
     /** MENTION_EVERYONE, for the suggestions while editing. */
@@ -80,6 +82,7 @@ export const MessageList = ({
     onDelete,
     canAddReactions,
     onReact,
+    onReportMessage,
     mentionDirectory = EMPTY_MENTION_DIRECTORY,
     canMentionEveryone = false,
 }: MessageListProps) => {
@@ -248,6 +251,11 @@ export const MessageList = ({
                                 canAddReactions={canAddReactions}
                                 onReact={(emoji, reacted) => void react(message.messageId, emoji, reacted)}
                                 reactionError={reactionError?.messageId === message.messageId ? reactionError.text : null}
+                                onReport={
+                                    onReportMessage && currentUser !== null && !isOwn(message)
+                                        ? () => onReportMessage(message)
+                                        : undefined
+                                }
                                 onSelectAuthor={() => openProfile(message.authorId)}
                                 mentions={message.mentions}
                                 mentionDirectory={mentionDirectory}

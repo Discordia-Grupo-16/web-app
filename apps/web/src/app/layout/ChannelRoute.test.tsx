@@ -2,13 +2,21 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECT, MENTION_EVERYONE, PERMISSION_COPY, SEND_MESSAGES, UnreadContext, VIEW_CHANNEL } from '@discordia/core';
+import { CONNECT, MENTION_EVERYONE, PERMISSION_COPY, PublicProfilesProvider, SEND_MESSAGES, UnreadContext, VIEW_CHANNEL } from '@discordia/core';
 import type { Channel, Server } from '@discordia/api';
 import { CurrentServerProvider } from '@/features/servers';
-import { membersService, rolesService, serversService } from '@/shared/api';
+import { reportSource, membersService, rolesService, serversService } from '@/shared/api';
 import { ChannelRoute } from './ChannelRoute';
 
 vi.mock('@/shared/api', () => ({
+    reportSource: {
+        hasPendingReport: vi.fn(async () => false),
+        createReport: vi.fn(),
+        listReportGroups: vi.fn(),
+        getPendingGroupCount: vi.fn(async () => 0),
+        reviewReportGroup: vi.fn(),
+        getReportSnapshots: vi.fn(async () => []),
+    },
     serversService: { getServer: vi.fn() },
     // The members and roles are for the mentions (SCRUM-47); this test does not look at them.
     membersService: { listMembers: vi.fn(async () => []) },
@@ -21,17 +29,34 @@ vi.mock('@/features/chat', () => ({
         canSendMessages,
         mutedUntil,
         canMentionEveryone,
+        onReportMessage,
     }: {
         channelName: string;
         canSendMessages: boolean;
         mutedUntil?: string | null;
         canMentionEveryone?: boolean;
+        onReportMessage?: (message: unknown) => void;
     }) => (
         <>
             <p>chat de {channelName}</p>
             <div>{canSendMessages ? 'puede escribir' : PERMISSION_COPY.cannotSendMessage(channelName)}</div>
             {mutedUntil && <div>silenciado hasta {mutedUntil}</div>}
             <div>{canMentionEveryone ? 'puede mencionar a todos' : 'no puede mencionar a todos'}</div>
+            <button
+                onClick={() =>
+                    onReportMessage?.({
+                        messageId: 'm1',
+                        clientMessageId: 'cm1',
+                        channelId: 'c1',
+                        serverId: 'srv',
+                        authorId: 'milton',
+                        content: 'Ese libro es para idiotas',
+                        createdAt: '2026-12-01T18:05:00Z',
+                    })
+                }
+            >
+                reportar el mensaje
+            </button>
         </>
     ),
     SearchPanel: ({ members, roles }: { members?: unknown[]; roles?: unknown[] }) => (
@@ -74,8 +99,11 @@ const server = (myPermissions = VIEW_CHANNEL | SEND_MESSAGES | CONNECT, myMutedU
 
 const setActiveChannel = vi.fn();
 
+const profiles = { getPublicProfiles: async () => new Map(), peekPublicProfile: () => undefined };
+
 const renderAt = (channelId: string) =>
     render(
+        <PublicProfilesProvider source={profiles}>
         <UnreadContext.Provider value={{ state: { byChannel: {} }, setActiveChannel, markAllRead: vi.fn() }}>
             <MemoryRouter initialEntries={[`/servers/srv/channels/${channelId}`]}>
                 <Routes>
@@ -85,7 +113,8 @@ const renderAt = (channelId: string) =>
                     />
                 </Routes>
             </MemoryRouter>
-        </UnreadContext.Provider>,
+        </UnreadContext.Provider>
+        </PublicProfilesProvider>,
     );
 
 const setVisibility = (state: DocumentVisibilityState) => {
@@ -324,6 +353,17 @@ describe('ChannelRoute y CONNECT (CA2 de SCRUM-51, Unirse a canal de voz de serv
 
             expect(setActiveChannel).not.toHaveBeenCalledWith('c2', true);
         });
+    });
+
+    it('opens the report dialog with the message from the chat', async () => {
+        const user = userEvent.setup();
+        renderAt('c1');
+
+        await user.click(await screen.findByRole('button', { name: 'reportar el mensaje' }));
+
+        expect(await screen.findByRole('heading', { name: 'Reportar mensaje' })).toBeInTheDocument();
+        expect(screen.getByText('Ese libro es para idiotas')).toBeInTheDocument();
+        expect(reportSource.hasPendingReport).toHaveBeenCalledWith('srv', 'message', 'm1');
     });
 });
 

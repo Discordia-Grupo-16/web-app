@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Role, ServerMember } from '@discordia/api';
-import { splitMentions, useAuth, useChannelMessages, useMentionDirectory } from '@discordia/core';
+import { splitMentions, useAuth, useChannelMessages, useMentionDirectory, type ChatMessage } from '@discordia/core';
 import { messagesService } from '@/shared/api';
 import { ConnectionBanner } from './ConnectionBanner';
 import { MessageComposer } from './MessageComposer';
@@ -17,6 +17,8 @@ interface ChatPanelProps {
     canManageMessages: boolean;
     /** ADD_REACTIONS, resolved by `community`. The backend checks it too: this only shows the option. */
     canAddReactions: boolean;
+    /** Opens the report dialog for someone else's message: the route owns the dialog. */
+    onReportMessage?: (message: ChatMessage) => void;
     /** MENTION_EVERYONE: roles and `@everyone` are suggested only with it (SCRUM-47). */
     canMentionEveryone?: boolean;
     /** The members and roles of the server: who can be mentioned, and the names of the marks. */
@@ -35,6 +37,7 @@ export const ChatPanel = ({
     mutedUntil = null,
     canManageMessages,
     canAddReactions,
+    onReportMessage,
     canMentionEveryone = false,
     members = NO_MEMBERS,
     roles = NO_ROLES,
@@ -88,6 +91,7 @@ export const ChatPanel = ({
                 onDelete={deleteMessage}
                 canAddReactions={canAddReactions}
                 onReact={setReaction}
+                onReportMessage={onReportMessage}
                 mentionDirectory={mentionDirectory}
                 canMentionEveryone={canMentionEveryone}
             />

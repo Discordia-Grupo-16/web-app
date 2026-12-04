@@ -10,6 +10,7 @@ import {
   hasPermission,
   useMarkChannelRead,
   useMuteStatus,
+  type ChatMessage,
 } from '@discordia/core';
 import { serversService } from '@/shared/api';
 import { isGoneError } from '@discordia/api';
@@ -18,6 +19,13 @@ import { ChatScreen } from '../components/ChatScreen';
 import { SearchScreen } from '../components/SearchScreen';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 import { useScreenVisible } from '@/shared/hooks/useScreenVisible';
+
+/** What the route needs to report a message: the server's name and a way to read it again. */
+export interface MessageReportContext {
+  serverName: string;
+  /** A report refused with 403: the caller lost the server or the channel. */
+  onAccessLost: () => void;
+}
 
 interface ChannelScreenProps {
   /** Who can be mentioned and what each mark is called (SCRUM-47). Loaded by the route. */
@@ -29,9 +37,11 @@ interface ChannelScreenProps {
    * one would replace the other.
    */
   headerAccessory?: ReactNode;
+  /** Opens the report sheet for someone else's message. A feature does not import another one. */
+  onReportMessage?: (message: ChatMessage, context: MessageReportContext) => void;
 }
 
-export function ChannelScreen({ members, roles, headerAccessory }: ChannelScreenProps = {}) {
+export function ChannelScreen({ members, roles, headerAccessory, onReportMessage }: ChannelScreenProps = {}) {
   const { serverId, channelId, name } = useLocalSearchParams<{ serverId: string; channelId: string; name?: string }>();
   const navigation = useNavigation();
   const router = useRouter();
@@ -44,6 +54,7 @@ export function ChannelScreen({ members, roles, headerAccessory }: ChannelScreen
   const [myMutedUntil, setMyMutedUntil] = useState<string | null>(null);
   const mute = useMuteStatus(myMutedUntil);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [serverName, setServerName] = useState('');
   const goneRef = useRef(false);
 
   useEffect(() => {
@@ -76,6 +87,7 @@ export function ChannelScreen({ members, roles, headerAccessory }: ChannelScreen
         const channel = server.channels.find((ch) => ch.id === channelId);
         if (!channel) throw new Error('channel not found');
         setChannelName(channel.name);
+        setServerName(server.name);
         setPermissions(server.my_permissions ?? NONE);
         setMyMutedUntil(server.my_muted_until ?? null);
       })
@@ -165,6 +177,9 @@ export function ChannelScreen({ members, roles, headerAccessory }: ChannelScreen
       canMentionEveryone={hasPermission(permissions, MENTION_EVERYONE)}
       members={members}
       roles={roles}
+      onReportMessage={
+        onReportMessage ? (message) => onReportMessage(message, { serverName, onAccessLost: refresh }) : undefined
+      }
     />
   );
 }

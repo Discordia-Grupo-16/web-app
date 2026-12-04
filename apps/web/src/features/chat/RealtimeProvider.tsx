@@ -11,7 +11,7 @@ import { TOKEN_KEY } from '@/shared/session/authStorage';
 import { setLoginNotice } from '@/shared/session/loginNotice';
 import { WS_URL } from '@/shared/config/env';
 import { api, messagesService } from '@/shared/api';
-import { newClientMessageId } from './clientMessageId';
+import { newClientId } from '@/shared/ids/newClientId';
 
 export const RealtimeProvider = ({ children }: { children: ReactNode }) => {
     const { token } = useAuth();
@@ -23,7 +23,7 @@ export const RealtimeProvider = ({ children }: { children: ReactNode }) => {
         return createRealtimeClient({ url: WS_URL, getTicket: createWsTicketGetter(api) });
     });
 
-    const { value } = useRealtimeController({ client, token, newClientMessageId, api, messagesService, logger: console });
+    const { value } = useRealtimeController({ client, token, newClientMessageId: newClientId, api, messagesService, logger: console });
     useSuspensionSignOut(client, () => setLoginNotice(ACCOUNT_SUSPENDED_NOTICE));
 
 

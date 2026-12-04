@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { splitMentions, useAuth, useChannelMessages, useMentionDirectory } from '@discordia/core';
+import { splitMentions, useAuth, useChannelMessages, useMentionDirectory, type ChatMessage } from '@discordia/core';
 import { api } from '@/shared/api';
 import { ConnectionBanner } from './ConnectionBanner';
 import { MessageComposer } from './MessageComposer';
@@ -22,6 +22,8 @@ interface ChatScreenProps {
   canManageMessages: boolean;
   /** ADD_REACTIONS, resolved by `community`. The backend checks it too: this only shows the option. */
   canAddReactions: boolean;
+  /** Opens the report sheet for someone else's message: the route owns the sheet. */
+  onReportMessage?: (message: ChatMessage) => void;
   /** MENTION_EVERYONE: roles and `@everyone` are suggested only with it (SCRUM-47). */
   canMentionEveryone?: boolean;
   /** The members and roles of the server: who can be mentioned, and the names of the marks. */
@@ -39,6 +41,7 @@ export const ChatScreen = ({
   mutedUntil = null,
   canManageMessages,
   canAddReactions,
+  onReportMessage,
   canMentionEveryone = false,
   members = NO_MEMBERS,
   roles = NO_ROLES,
@@ -153,6 +156,7 @@ export const ChatScreen = ({
           onDelete={deleteMessage}
           canAddReactions={canAddReactions}
           onReact={setReaction}
+          onReportMessage={onReportMessage}
           mentionDirectory={mentionDirectory}
         />
         <MessageComposer

@@ -29,6 +29,7 @@ const renderList = (
         onEdit?: (messageId: string, content: string) => Promise<void>;
         canManageMessages?: boolean;
         onDelete?: (messageId: string) => Promise<void>;
+        onReportMessage?: (message: ChatMessage) => void;
         pending?: PendingMessage[];
     } = {},
 ) => {
@@ -66,6 +67,7 @@ const renderList = (
                     onDelete={overrides.onDelete ?? vi.fn(async () => {})}
                     canAddReactions={false}
                     onReact={vi.fn(async () => {})}
+                    onReportMessage={overrides.onReportMessage}
                 />
             </ProfileViewerContext.Provider>
         </PublicProfilesProvider>,
@@ -601,5 +603,25 @@ describe('MessageList deleting', () => {
         rerender(tree(messages, true, onDelete));
         expect(screen.queryByText(/Va a dejar de verse para todos/)).not.toBeInTheDocument();
         expect(onDelete).not.toHaveBeenCalled();
+    });
+});
+
+describe('MessageList reports', () => {
+    it('offers "Reportar" only on messages of others, and hands the message over', async () => {
+        const onReportMessage = vi.fn();
+        const theirs = message('m1', 'milton');
+        renderList([theirs, message('m2', 'me')], { milton }, undefined, { onReportMessage });
+
+        const buttons = screen.getAllByRole('button', { name: 'Reportar mensaje' });
+        expect(buttons).toHaveLength(1);
+        await userEvent.setup().click(buttons[0]);
+
+        expect(onReportMessage).toHaveBeenCalledWith(theirs);
+    });
+
+    it('offers nothing without the action', () => {
+        renderList([message('m1', 'milton')], { milton });
+
+        expect(screen.queryByRole('button', { name: 'Reportar mensaje' })).not.toBeInTheDocument();
     });
 });

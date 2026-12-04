@@ -1,14 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { OwnershipTransfer, Server, ServerMember } from '@discordia/api';
 import { ADMINISTRATOR, CREATE_INVITE, MANAGE_SERVER, MODERATE_MEMBERS, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
-import { bannedWordsService, membersService, ownershipSource, presenceService, serversService } from '@/shared/api';
+import { bannedWordsService, membersService, ownershipSource, reportSource, presenceService, serversService } from '@/shared/api';
 import ServerScreen from '@/app/(app)/server/[serverId]/index';
 
 const ME = 'me';
 // Stable, like the real ones: the screen lists them as effect dependencies.
 const mockNavigation = { setOptions: jest.fn() };
-const mockRouter = { back: jest.fn() };
+const mockRouter = { back: jest.fn(), push: jest.fn() };
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ serverId: 'srv' }),
@@ -33,6 +33,14 @@ jest.mock('@/shared/api', () => ({
     getServers: jest.fn(),
   },
   voiceService: { getServerVoiceParticipants: jest.fn() },
+  reportSource: {
+    hasPendingReport: jest.fn(async () => false),
+    createReport: jest.fn(),
+    listReportGroups: jest.fn(),
+    getPendingGroupCount: jest.fn(async () => 0),
+    reviewReportGroup: jest.fn(),
+    getReportSnapshots: jest.fn(),
+  },
   presenceService: { getServerPresence: jest.fn() },
 }));
 jest.mock('@discordia/core', () => ({
@@ -186,6 +194,42 @@ describe('la pantalla del servidor: invitar (Generar invitación)', () => {
   });
 });
 
+describe('la pantalla del servidor: reportes (Reportar mensaje o usuario)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(ownershipSource.getServerTransfer).mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+  });
+
+  it('cualquier miembro puede reportar a otro, pero no a sí mismo', async () => {
+    await renderScreen(VIEW_CHANNEL, 'owner');
+
+    const flags = screen.getAllByLabelText('Reportar');
+    expect(flags).toHaveLength(1);
+    await userEvent.setup().press(flags[0]);
+
+    expect(await screen.findByText(/Reportar a /)).toBeOnTheScreen();
+    expect(reportSource.hasPendingReport).toHaveBeenCalledWith('srv', 'user', 'milton');
+  });
+
+  it('con MODERATE_MEMBERS aparece la sección de reportes con el contador', async () => {
+    jest.mocked(reportSource.getPendingGroupCount).mockResolvedValue(2);
+
+    await renderScreen(VIEW_CHANNEL | MODERATE_MEMBERS, 'owner');
+
+    expect(await screen.findByText('Moderación')).toBeOnTheScreen();
+    const section = await screen.findByLabelText('Reportes, 2 reportes pendientes');
+    await userEvent.setup().press(section);
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/server/[serverId]/reports', params: { serverId: 'srv' } });
+  });
+
+  it('sin MODERATE_MEMBERS no hay sección ni se pide el contador', async () => {
+    await renderScreen(VIEW_CHANNEL, 'owner');
+
+    expect(screen.queryByText('Moderación')).toBeNull();
+    expect(screen.queryByLabelText(/^Reportes/)).toBeNull();
+    expect(reportSource.getPendingGroupCount).not.toHaveBeenCalled();
+   });
+});
 describe('la pantalla del servidor: palabras baneadas', () => {
     beforeEach(() => {
     jest.clearAllMocks();

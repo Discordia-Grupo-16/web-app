@@ -4,6 +4,7 @@ import { InvitePage } from '@/features/invitations';
 import App from './App';
 import { AppLayout } from './layout/AppLayout';
 import { ChannelRoute } from './layout/ChannelRoute';
+import { ReportsRoute } from './layout/ReportsRoute';
 import { InviteLayout } from './layout/InviteLayout';
 import { RealtimeOutlet } from './layout/RealtimeOutlet';
 
@@ -40,6 +41,7 @@ export const router = createBrowserRouter([
                     )
                   },
                   { path: 'servers/:serverId/channels/:channelId', element: <ChannelRoute /> },
+                  { path: 'servers/:serverId/reports', element: <ReportsRoute /> },
                 ],
               },
               {

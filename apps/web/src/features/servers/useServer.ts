@@ -98,5 +98,7 @@ export const useServer = (serverId: string | undefined, channelId: string | unde
         setServer(prev => prev ? { ...prev, ...updated } : prev);
     }, []);
 
-    return { server, loading, updateChannels, updateCategories, updateServer };
+    // Reads the server again now: a report refused with 403 means the caller lost it or its channel,
+    // and this runs the flows that already exist for that.
+    return { server, loading, updateChannels, updateCategories, updateServer, reload: refreshServer };
 };
