@@ -1,7 +1,18 @@
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { OwnershipTransfer, Server, ServerMember } from '@discordia/api';
-import { ADMINISTRATOR, CREATE_INVITE, MANAGE_SERVER, MODERATE_MEMBERS, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
+import {
+  ADMINISTRATOR,
+  BAN_MEMBERS,
+  CREATE_INVITE,
+  KICK_MEMBERS,
+  MANAGE_SERVER,
+  MODERATE_MEMBERS,
+  PERMISSION_COPY,
+  PublicProfilesProvider,
+  VIEW_AUDIT_LOG,
+  VIEW_CHANNEL,
+} from '@discordia/core';
 import { bannedWordsService, membersService, ownershipSource, reportSource, presenceService, serversService } from '@/shared/api';
 import ServerScreen from '@/app/(app)/server/[serverId]/index';
 
@@ -293,5 +304,28 @@ describe('la pantalla del servidor: estado de actividad de los miembros (SCRUM-2
 
     expect(screen.queryByLabelText('Desconectado')).not.toBeOnTheScreen();
     expect(screen.queryByLabelText('En línea')).not.toBeOnTheScreen();
+  });
+
+  it('con VIEW_AUDIT_LOG la fila del registro abre su pantalla', async () => {
+    await renderScreen(VIEW_CHANNEL | MODERATE_MEMBERS | VIEW_AUDIT_LOG, 'owner');
+
+    const row = await screen.findByLabelText('Registro de auditoría');
+    await userEvent.setup().press(row);
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/server/[serverId]/audit-log', params: { serverId: 'srv' } });
+  });
+
+  it('expulsar, banear y silenciar sin el bit no muestran la fila', async () => {
+    await renderScreen(VIEW_CHANNEL | KICK_MEMBERS | BAN_MEMBERS | MODERATE_MEMBERS, 'owner');
+
+    expect(await screen.findByText('Moderación')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Registro de auditoría')).toBeNull();
+  });
+
+  it('con el bit y sin MODERATE_MEMBERS, Moderación tiene solo el registro', async () => {
+    await renderScreen(VIEW_CHANNEL | VIEW_AUDIT_LOG, 'owner');
+
+    expect(await screen.findByText('Moderación')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Registro de auditoría')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^Reportes/)).toBeNull();
   });
 });
