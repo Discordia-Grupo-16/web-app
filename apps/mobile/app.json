@@ -3,7 +3,10 @@
     "name": "Discordia",
     "slug": "discordia-mobile",
     "version": "1.0.0",
-    "scheme": ["discordia", "com.discordia.mobile"],
+    "scheme": [
+      "discordia",
+      "com.discordia.mobile"
+    ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -36,7 +39,8 @@
           "photosPermission": "Discordia necesita acceso a tu galería para que puedas cambiar tu avatar."
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-sharing"
     ],
     "extra": {
       "router": {},

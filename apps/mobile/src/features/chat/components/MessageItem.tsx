@@ -1,4 +1,6 @@
 import { View, Text, Image, Linking, Pressable, TouchableOpacity } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import type { MentionsDto, MessageAttachment } from '@discordia/api';
 import { EMPTY_MENTION_DIRECTORY, type MentionNames, type ReactionChip } from '@discordia/core';
 import { MessageContent } from './MessageContent';
@@ -34,6 +36,17 @@ interface MessageItemProps {
   mentionNames?: MentionNames;
   /** The message mentions the user: the row stands out (SCRUM-47). */
   highlighted?: boolean;
+}
+
+async function openFile(url: string, filename: string): Promise<void> {
+  const dir = FileSystem.cacheDirectory;
+  if (dir && await Sharing.isAvailableAsync()) {
+    const localUri = dir + filename;
+    const { uri } = await FileSystem.downloadAsync(url, localUri);
+    await Sharing.shareAsync(uri);
+  } else {
+    await Linking.openURL(url);
+  }
 }
 
 const NO_REACTIONS: ReactionChip[] = [];
@@ -133,7 +146,7 @@ export const MessageItem = ({
             ) : (
               <TouchableOpacity
                 key={i}
-                onPress={() => void Linking.openURL(a.url)}
+                onPress={() => void openFile(a.url, a.filename)}
                 accessibilityLabel={a.filename}
                 className="px-3 py-2 rounded"
                 style={{ backgroundColor: '#2f3136' }}
