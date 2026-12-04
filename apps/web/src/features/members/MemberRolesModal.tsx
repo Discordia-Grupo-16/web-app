@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { PERMISSION_COPY } from '@discordia/core';
+import { PERMISSION_COPY, canManageRole, type HierarchyActor } from '@discordia/core';
 import { getErrorDetail, isNotFoundError, type Role, type ServerMember } from '@discordia/api';
 import { rolesService } from '@/shared/api';
 
@@ -9,6 +9,8 @@ interface Props {
     member: ServerMember;
     memberName: string;
     roles: Role[];
+    /** Who edits. The roles they cannot give or take away are shown disabled. */
+    actor: HierarchyActor;
     onClose: () => void;
     onRolesChange: (userId: string, roles: Role[]) => void;
     /** A 404 when giving or taking a role: the role list or the member list is out of date (SCRUM-64). */
@@ -28,6 +30,7 @@ export const MemberRolesModal = ({
     member,
     memberName,
     roles,
+    actor,
     onClose,
     onRolesChange,
     onStale,
@@ -38,6 +41,8 @@ export const MemberRolesModal = ({
     const has = (roleId: string) => member.roles.some(role => role.id === roleId);
 
     const toggle = async (role: Role, enabled: boolean) => {
+        // A disabled role is never sent, whatever event reaches it.
+        if (!canManageRole(role, actor)) return;
         setPending(role.id);
         setError(null);
         try {
@@ -52,9 +57,8 @@ export const MemberRolesModal = ({
                 );
             }
         } catch (err) {
-            // The hierarchy is the backend's: it knows the roles of the caller and of the
-            // target, and this screen does not. The list is left untouched, so the tick
-            // goes back to what the server still holds.
+            // The backend still decides: the hierarchy here may be out of date. The list is left
+            // untouched, so the tick goes back to what the server still holds.
             setError(getErrorDetail(err) ?? PERMISSION_COPY.memberRoleError);
             if (isNotFoundError(err)) onStale?.();
         } finally {
@@ -90,17 +94,22 @@ export const MemberRolesModal = ({
                     </p>
                 ) : (
                     <div className="space-y-1 max-h-80 overflow-y-auto -mx-2 px-2">
-                        {roles.map(role => (
+                        {roles.map(role => {
+                            // A role at the height of the editor or above can be neither given nor
+                            // taken away. It stays visible, ticked or not, so the list says which
+                            // roles the member has (SCRUM-65).
+                            const manageable = canManageRole(role, actor);
+                            return (
                             <label
                                 key={role.id}
-                                className="flex gap-3 items-center py-2 px-2 rounded cursor-pointer"
+                                className={`flex gap-3 items-center py-2 px-2 rounded ${manageable ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
                                 onMouseEnter={e => (e.currentTarget.style.background = '#34373c')}
                                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                             >
                                 <input
                                     type="checkbox"
                                     checked={has(role.id)}
-                                    disabled={pending !== null}
+                                    disabled={pending !== null || !manageable}
                                     onChange={e => toggle(role, e.target.checked)}
                                     aria-label={role.name}
                                     className="shrink-0"
@@ -108,7 +117,8 @@ export const MemberRolesModal = ({
                                 />
                                 <span className="text-sm text-white truncate">{role.name}</span>
                             </label>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
 

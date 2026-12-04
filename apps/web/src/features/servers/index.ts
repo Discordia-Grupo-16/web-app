@@ -1,4 +1,5 @@
 export { CreateServerModal } from './CreateServerModal';
+export { DeleteServerModal } from './DeleteServerModal';
 export { EditServerModal } from './EditServerModal';
 export { LeaveServerButton } from './LeaveServerButton';
 export { ServerHeader } from './ServerHeader';

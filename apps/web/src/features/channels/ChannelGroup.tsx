@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GripVertical, Hash, Pencil, Plus, Trash2, Volume2 } from 'lucide-react';
+import { BellOff, GripVertical, Hash, Pencil, Plus, Trash2, Volume2 } from 'lucide-react';
 import type { Channel } from '@discordia/api';
-import { useChannelUnread } from '@discordia/core';
+import { useChannelNotificationSetting, useChannelUnread } from '@discordia/core';
 import { UnreadMarks } from '@/shared/ui/UnreadMarks';
 
 interface ChannelGroupProps {
@@ -24,19 +24,27 @@ interface ChannelGroupProps {
     renderBelowChannel?: (channel: Channel) => ReactNode;
 }
 
-// The name and what is unread about it, in its own component because the hook is per channel.
-const ChannelName = ({ channel }: { channel: Channel }) => {
-    const { unread, mentionCount } = useChannelUnread(channel.id);
+// The name and what is unread about it, in its own component because the hooks are per channel. A
+// muted text channel, or one of a muted server, is dimmed with the crossed bell, and still shows the
+// dot when it has news: muting does not mark anything as read (CA1 and CA2 of SCRUM-77).
+const ChannelName = ({ channel, serverId }: { channel: Channel; serverId: string }) => {
+    const { unread, mentionCount, highlight } = useChannelUnread(channel.id);
+    const silenced = useChannelNotificationSetting(channel.id, serverId).silenced && channel.type === 'text';
+    const color = silenced ? '#72767d' : unread ? '#fff' : undefined;
     return (
         <>
             <span
-                className={`truncate ${unread ? 'font-semibold' : ''}`}
-                style={unread ? { color: '#fff' } : undefined}
+                className={`truncate ${unread && !silenced ? 'font-semibold' : ''}`}
+                style={color ? { color } : undefined}
                 data-unread={unread || undefined}
+                data-silenced={silenced || undefined}
             >
                 {channel.name}
             </span>
-            {unread && <UnreadMarks mentionCount={mentionCount} what={`el canal ${channel.name}`} />}
+            {silenced && (
+                <BellOff size={12} role="img" aria-label={`El canal ${channel.name} está silenciado`} style={{ flexShrink: 0, color: '#72767d' }} />
+            )}
+            {unread && <UnreadMarks mentionCount={mentionCount} highlight={highlight} what={`el canal ${channel.name}`} />}
         </>
     );
 };
@@ -136,7 +144,7 @@ export const ChannelGroup = ({ label, channels, activeId, serverId, canManage, o
                                     ? <Volume2 size={16} aria-hidden data-icon="voice" style={{ flexShrink: 0 }} />
                                     : <Hash size={16} aria-hidden data-icon="text" style={{ flexShrink: 0 }} />
                                 }
-                                <ChannelName channel={ch} />
+                                <ChannelName channel={ch} serverId={serverId} />
                             </button>
 
                             {canManage && (

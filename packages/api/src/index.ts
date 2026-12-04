@@ -28,6 +28,7 @@ export type * from './roles/types';
 
 export * from './members/service';
 export type * from './members/types';
+export * from './banned-words/service';
 
 export * from './invitations/service';
 export type * from './invitations/types';
@@ -37,12 +38,25 @@ export type * from './messages/types';
 
 export * from './readStates/service';
 export type * from './readStates/types';
+
+export * from './notificationSettings/service';
+export type * from './notificationSettings/types';
+
 export * from './ownership/service';
 export type * from './ownership/types';
+
+export * from './reports/service';
+export type * from './reports/types';
+
+export * from './auditLog/service';
+export type * from './auditLog/types';
 
 export * from './realtime/client';
 export * from './realtime/ticket';
 export type * from './realtime/protocol';
+
+export * from './presence/service';
+export type * from './presence/types';
 
 export * from './voice/service';
 export type * from './voice/types';

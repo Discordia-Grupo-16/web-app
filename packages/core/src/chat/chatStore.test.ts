@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ErrorFrame, MessageAckFrame, MessageCreatedFrame } from '@discordia/api';
+import type { ErrorFrame, MentionsDto, MessageAckFrame, MessageCreatedFrame } from '@discordia/api';
 import {
     MAX_MESSAGES_PER_CHANNEL,
     chatReducer,
@@ -21,7 +21,7 @@ const sent = (clientMessageId: string, channelId = 'ch1', content = 'hola'): Cha
 
 const ack = (clientMessageId: string): ChatAction => ({
     type: 'ack',
-    frame: { type: 'message.ack', clientMessageId, messageId: `m-${clientMessageId}`, createdAt: '2026-01-01T00:00:00Z' } satisfies MessageAckFrame,
+    frame: { type: 'message.ack', clientMessageId, messageId: `m-${clientMessageId}`, createdAt: '2026-01-01T00:00:00Z', mentions: { userIds: [], roleIds: [], everyone: false } } satisfies MessageAckFrame,
 });
 
 const created = (messageId: string, overrides: Partial<MessageCreatedFrame> = {}): ChatAction => ({
@@ -35,6 +35,7 @@ const created = (messageId: string, overrides: Partial<MessageCreatedFrame> = {}
         content: 'hola',
         createdAt: '2026-01-01T00:00:00Z',
         clientMessageId: `c-${messageId}`,
+        mentions: { userIds: [], roleIds: [], everyone: false },
         ...overrides,
     },
 });
@@ -277,7 +278,7 @@ describe('chatReducer — historial', () => {
         const m4 = { ...histMsg('m4'), createdAt: '2026-01-01T00:00:03.000Z' };
         const withLive = run([
             historyLoaded([m1]),
-            { type: 'created', frame: { type: 'message.created', messageId: 'm3', channelId: 'ch1', serverId: 's1', authorId: 'u1', content: 'x', createdAt: m3.createdAt, clientMessageId: 'c-m3' } },
+            { type: 'created', frame: { type: 'message.created', messageId: 'm3', channelId: 'ch1', serverId: 's1', authorId: 'u1', content: 'x', createdAt: m3.createdAt, clientMessageId: 'c-m3', mentions: { userIds: [], roleIds: [], everyone: false } } },
         ]);
         const s = chatReducer(withLive, { type: 'resyncLoaded', channelId: 'ch1', messages: [m2, m4] });
         expect(s.byChannel.ch1.map((m) => m.messageId)).toEqual(['m1', 'm2', 'm3', 'm4']);
@@ -462,6 +463,65 @@ describe('chatReducer — edición de mensajes', () => {
     });
 });
 
+describe('chatReducer — mentions (SCRUM-47)', () => {
+    const B = '22222222-2222-4222-8222-222222222222';
+    const toB: MentionsDto = { userIds: [B], roleIds: [], everyone: false };
+    const none: MentionsDto = { userIds: [], roleIds: [], everyone: false };
+    const updated = (content: string, editedAt: string, mentions?: MentionsDto): ChatAction => ({
+        type: 'updated',
+        channelId: 'ch1',
+        messageId: 'm1',
+        content,
+        editedAt,
+        ...(mentions ? { mentions } : {}),
+    });
+    const loaded = (mentions = none) => run([historyLoaded([{ ...histMsg('m1'), mentions }])]);
+
+    it('a new message keeps what the server resolved', () => {
+        const s = run([created('m9', { content: `<@${B}>`, mentions: toB })]);
+
+        expect(s.byChannel.ch1[0].mentions).toEqual(toB);
+    });
+
+    it('the history brings them as they come', () => {
+        expect(loaded(toB).byChannel.ch1[0].mentions).toEqual(toB);
+    });
+
+    it('an edit brings the mentions recomputed for the new content', () => {
+        const s = run([updated(`hola <@${B}>`, '2026-11-09T15:30:00Z', toB)], loaded());
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ content: `hola <@${B}>`, mentions: toB });
+    });
+
+    it('an older edit brings neither its content nor its mentions', () => {
+        const base = run([updated('nuevo', '2026-11-09T15:31:00Z', none)], loaded(toB));
+
+        const s = run([updated(`viejo <@${B}>`, '2026-11-09T15:30:00Z', toB)], base);
+
+        expect(s).toBe(base);
+        expect(s.byChannel.ch1[0].mentions).toEqual(none);
+    });
+
+    it('an edit without mentions (an older chat) keeps the ones the message had', () => {
+        const s = run([updated('corregido', '2026-11-09T15:30:00Z')], loaded(toB));
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ content: 'corregido', mentions: toB });
+    });
+
+    it('the last page after a reconnection brings the mentions of the edits missed while offline', () => {
+        const s = run(
+            [{
+                type: 'lastPageRefreshed',
+                channelId: 'ch1',
+                messages: [{ ...histMsg('m1'), content: `<@${B}>`, editedAt: '2026-11-09T15:30:00Z', mentions: toB }],
+            }],
+            loaded(),
+        );
+
+        expect(s.byChannel.ch1[0].mentions).toEqual(toB);
+    });
+});
+
 describe('chatReducer — borrado de mensajes', () => {
     const at = (messageId: string, minute: number): ChatMessage => ({
         ...histMsg(messageId),
@@ -531,5 +591,105 @@ describe('chatReducer — borrado de mensajes', () => {
 
             expect(run([refreshed([at('m1', 1), at('m2', 2), at('m3', 3)])], base)).toBe(base);
         });
+    });
+});
+
+describe('chatReducer — reactions (SCRUM-49)', () => {
+    const thumbsUp = (...userIds: string[]) => [{ emoji: '👍', userIds }];
+    const reactions = (
+        messageId: string,
+        reactionsVersion: number,
+        list = thumbsUp('u1'),
+        channelId = 'ch1',
+    ): ChatAction => ({ type: 'reactions', channelId, messageId, reactions: list, reactionsVersion });
+    const withVersion = (message: ChatMessage, reactionsVersion: number, list = thumbsUp('u1')): ChatMessage => ({
+        ...message,
+        reactions: list,
+        reactionsVersion,
+    });
+    const loaded = () => run([historyLoaded([histMsg('m1'), histMsg('m2')])]);
+
+    it('applies a frame to that message and leaves the others alone', () => {
+        const s = run([reactions('m1', 1)], loaded());
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ reactions: thumbsUp('u1'), reactionsVersion: 1 });
+        expect(s.byChannel.ch1[1].reactions).toBeUndefined();
+    });
+
+    it('a message without a version counts as 0, so the first change applies', () => {
+        // Messages from before SCRUM-49, or built by hand in the apps, have no reactionsVersion.
+        const s = run([reactions('m1', 1, [])], loaded());
+
+        expect(s.byChannel.ch1[0].reactionsVersion).toBe(1);
+    });
+
+    it.each([
+        ['the same version (a repeated frame, or the frame after the PUT answer)', 2],
+        ['an older version (crossed frames)', 1],
+    ])('ignores %s', (_case, version) => {
+        const base = run([reactions('m1', 2, thumbsUp('u1', 'u2'))], loaded());
+
+        const s = run([reactions('m1', version, thumbsUp('u1'))], base);
+
+        expect(s).toBe(base);
+    });
+
+    it('ignores a frame of a message or a channel that is not loaded: the history brings it when opened', () => {
+        const base = loaded();
+
+        expect(run([reactions('unknown', 1)], base)).toBe(base);
+        expect(run([reactions('m1', 1, thumbsUp('u1'), 'other-channel')], base)).toBe(base);
+    });
+
+    it('a message that arrives as new starts with no reactions at version 0', () => {
+        const s = run([created('m9')]);
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ reactions: [], reactionsVersion: 0 });
+    });
+
+    it('a history page gives a message already held its newer reactions', () => {
+        // m9 came in through message.created (version 0) while the first page was on its way.
+        const base = run([created('m9')]);
+
+        const s = run([historyLoaded([withVersion(histMsg('m9'), 3)])], base);
+
+        expect(s.byChannel.ch1).toHaveLength(1);
+        expect(s.byChannel.ch1[0]).toMatchObject({ reactions: thumbsUp('u1'), reactionsVersion: 3 });
+    });
+
+    it('a history page with an older version does not undo a newer frame', () => {
+        const base = run([reactions('m1', 5, thumbsUp('u1', 'u2'))], loaded());
+
+        const s = run([moreHistoryLoaded([withVersion(histMsg('m1'), 4)])], base);
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ reactions: thumbsUp('u1', 'u2'), reactionsVersion: 5 });
+    });
+
+    it('lastPageRefreshed brings the reactions missed while offline', () => {
+        const s = run(
+            [{ type: 'lastPageRefreshed', channelId: 'ch1', messages: [withVersion(histMsg('m1'), 2), histMsg('m2')] }],
+            loaded(),
+        );
+
+        expect(s.byChannel.ch1[0]).toMatchObject({ reactions: thumbsUp('u1'), reactionsVersion: 2 });
+    });
+
+    it('lastPageRefreshed without anything newer leaves the state as it was', () => {
+        const base = run([reactions('m1', 2)], loaded());
+
+        const s = run(
+            [{ type: 'lastPageRefreshed', channelId: 'ch1', messages: [withVersion(histMsg('m1'), 2), histMsg('m2')] }],
+            base,
+        );
+
+        expect(s).toBe(base);
+    });
+
+    it('a resync with nothing new still applies the newer reactions of what it brings', () => {
+        const base = run([created('m9')]);
+
+        const s = run([{ type: 'resyncLoaded', channelId: 'ch1', messages: [withVersion(histMsg('m9'), 1)] }], base);
+
+        expect(s.byChannel.ch1[0].reactionsVersion).toBe(1);
     });
 });

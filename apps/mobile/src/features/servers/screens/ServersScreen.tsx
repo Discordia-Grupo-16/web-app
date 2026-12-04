@@ -7,14 +7,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { serversService } from '@/shared/api';
 import type { Server } from '@discordia/api';
-import { useMarkAllRead, useServerUnread } from '@discordia/core';
+import { useMarkAllRead, useServerNotificationSetting, useServerUnread } from '@discordia/core';
 import { UnreadMarks } from '@/shared/ui/UnreadMarks';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 import { getErrorDetail } from '@discordia/api';
+import { KeyboardAvoidingView } from '@/shared/ui/keyboard';
 
 // The row of a server, in its own component because the unread hook is per server.
 function ServerRow({ server, onOpen }: { server: Server; onOpen: () => void }) {
-  const { unread, mentionCount } = useServerUnread(server.id);
+  const { unread, mentionCount, highlight } = useServerUnread(server.id);
+  // A muted server keeps the mark of its news, without a count (SCRUM-77).
+  const { muted } = useServerNotificationSetting(server.id);
   return (
     <TouchableOpacity
       onPress={onOpen}
@@ -31,7 +34,10 @@ function ServerRow({ server, onOpen }: { server: Server; onOpen: () => void }) {
         </View>
       )}
       <View className="flex-1 mr-3">
-        <Text className={`text-white text-base ${unread ? 'font-black' : 'font-bold'}`}>{server.name}</Text>
+        <Text className={`text-white text-base ${unread ? 'font-black' : 'font-bold'}`}>
+          {server.name}
+          {muted && <Text accessibilityLabel={`El servidor ${server.name} está silenciado`}> 🔕</Text>}
+        </Text>
         {server.description ? (
           <Text className="text-[#99aab5] text-xs mt-0.5" numberOfLines={1}>
             {server.description}
@@ -41,7 +47,7 @@ function ServerRow({ server, onOpen }: { server: Server; onOpen: () => void }) {
           {server.channels.length} canal{server.channels.length !== 1 ? 'es' : ''}
         </Text>
       </View>
-      {unread && <UnreadMarks mentionCount={mentionCount} what={`el servidor ${server.name}`} />}
+      {unread && <UnreadMarks mentionCount={mentionCount} highlight={highlight} what={`el servidor ${server.name}`} />}
       <Text className="text-[#7289da] text-lg ml-2">›</Text>
     </TouchableOpacity>
   );
@@ -158,7 +164,7 @@ function CreateServerModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 justify-end bg-black/60">
+      <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end bg-black/60">
         <View className="bg-[#36393f] rounded-t-2xl p-6">
           <Text className="text-white font-black text-xl mb-1">Crear servidor</Text>
           <Text className="text-[#99aab5] text-sm mb-5">Dale un nombre a tu comunidad.</Text>
@@ -199,7 +205,7 @@ function CreateServerModal({
             <Text className="text-[#99aab5]">Cancelar</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

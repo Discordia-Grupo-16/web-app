@@ -61,6 +61,8 @@ export const useServer = (serverId: string | undefined, channelId: string | unde
                     categories: srv.categories,
                     my_permissions: srv.my_permissions,
                     my_permission_names: srv.my_permission_names,
+                    // Muted or unmuted by a moderator (SCRUM-71): it arrives with the permissions notice.
+                    my_muted_until: srv.my_muted_until,
                 } : prev);
             })
             .catch(err => {
@@ -96,5 +98,7 @@ export const useServer = (serverId: string | undefined, channelId: string | unde
         setServer(prev => prev ? { ...prev, ...updated } : prev);
     }, []);
 
-    return { server, loading, updateChannels, updateCategories, updateServer };
+    // Reads the server again now: a report refused with 403 means the caller lost it or its channel,
+    // and this runs the flows that already exist for that.
+    return { server, loading, updateChannels, updateCategories, updateServer, reload: refreshServer };
 };

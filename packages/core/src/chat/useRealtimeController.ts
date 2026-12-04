@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { MessagesService, RealtimeClient } from '@discordia/api';
+import type { MessageAttachment, MessagesService, RealtimeClient } from '@discordia/api';
 import { chatReducer, initialChatState, type ChatMessage } from './chatStore';
-import { rejectionMessage } from './errorMessages';
+import { isRetryable, rejectionMessage } from './errorMessages';
 import {
     DEFAULT_MAX_LENGTH,
     type RealtimeContextValue,
@@ -33,8 +33,8 @@ export interface RealtimeControllerOptions {
     newClientMessageId: () => string;
     /** Axios-compatible client for history and resync HTTP calls. */
     api: HttpClient;
-    /** Edits and deletes messages over HTTP (SCRUM-44 and SCRUM-45). */
-    messagesService: Pick<MessagesService, 'editMessage' | 'deleteMessage'>;
+    /** Edits, deletes and reacts to messages over HTTP (SCRUM-44, SCRUM-45 and SCRUM-49). */
+    messagesService: Pick<MessagesService, 'editMessage' | 'deleteMessage' | 'addReaction' | 'removeReaction'>;
     /** Error reporter. Pass `console` from the platform provider. */
     logger: Logger;
 }
@@ -76,6 +76,9 @@ export const useRealtimeController = ({
     const historyFetching = useRef(new Set<string>());
     const loadMoreFetching = useRef(new Set<string>());
     const syncAbortRef = useRef<AbortController | null>(null);
+    // One request per message and emoji at a time: a double click would otherwise send PUT and PUT,
+    // or a PUT and a DELETE that cross and leave the chip the other way round.
+    const reactionsInFlight = useRef(new Map<string, Promise<void>>());
     const MAX_RESYNC_PAGES = 20;
 
     useEffect(() => {
@@ -228,10 +231,20 @@ export const useRealtimeController = ({
                 messageId: frame.messageId,
                 content: frame.content,
                 editedAt: frame.editedAt,
+                mentions: frame.mentions,
             });
         });
         const offDeleted = client.on('messageDeleted', (frame) => {
             dispatch({ type: 'deleted', channelId: frame.channelId, messageId: frame.messageId });
+        });
+        const offReactions = client.on('messageReactions', (frame) => {
+            dispatch({
+                type: 'reactions',
+                channelId: frame.channelId,
+                messageId: frame.messageId,
+                reactions: frame.reactions,
+                reactionsVersion: frame.reactionsVersion,
+            });
         });
         const offError = client.on('errorFrame', (frame) => {
             const head = stateRef.current.awaitingResponse[0];
@@ -239,7 +252,7 @@ export const useRealtimeController = ({
             const { code, details } = frame.error;
             const rejected = head === undefined ? undefined : stateRef.current.pending[head];
 
-            if (rejected && (code === 'EMPTY_MESSAGE' || code === 'MESSAGE_TOO_LONG')) {
+            if (rejected && (code === 'EMPTY_MESSAGE' || code === 'MESSAGE_TOO_LONG' || code === 'TOO_MANY_MENTIONS')) {
                 // Nothing the user can retry: drop the pending and hand the text back to the composer.
                 const limit = (code === 'MESSAGE_TOO_LONG' && details?.maxLength) || maxLengthRef.current;
                 if (limit !== maxLengthRef.current) setMaxLength(limit);
@@ -261,6 +274,7 @@ export const useRealtimeController = ({
             offCreated();
             offUpdated();
             offDeleted();
+            offReactions();
             offError();
             syncAbortRef.current?.abort();
         };
@@ -286,10 +300,10 @@ export const useRealtimeController = ({
     }, [client]);
 
     const transmit = useCallback(
-        (clientMessageId: string, channelId: string, content: string) => {
+        (clientMessageId: string, channelId: string, content: string, attachments?: MessageAttachment[]) => {
             try {
                 if (!client) throw new Error('realtime disabled');
-                client.sendMessage({ channelId, content, clientMessageId });
+                client.sendMessage({ channelId, content, clientMessageId, attachments });
             } catch {
                 // sendMessage throws when the socket is not open (a race with the disabled send button).
                 dispatch({ type: 'sendFailed', clientMessageId });
@@ -308,10 +322,10 @@ export const useRealtimeController = ({
     );
 
     const send = useCallback(
-        (channelId: string, content: string) => {
+        (channelId: string, content: string, attachments?: MessageAttachment[]) => {
             const clientMessageId = newClientMessageId();
-            dispatch({ type: 'sent', clientMessageId, channelId, content });
-            transmit(clientMessageId, channelId, content);
+            dispatch({ type: 'sent', clientMessageId, channelId, content, attachments });
+            transmit(clientMessageId, channelId, content, attachments);
         },
         [transmit, newClientMessageId],
     );
@@ -319,10 +333,10 @@ export const useRealtimeController = ({
     const retry = useCallback(
         (clientMessageId: string) => {
             const message = stateRef.current.pending[clientMessageId];
-            if (!message || message.status !== 'failed') return;
+            if (!message || message.status !== 'failed' || !isRetryable(message.errorCode)) return;
             dispatch({ type: 'resent', clientMessageId });
             // Same clientMessageId: if the first attempt was actually persisted, the server answers with the existing ack.
-            transmit(clientMessageId, message.channelId, message.content);
+            transmit(clientMessageId, message.channelId, message.content, message.attachments);
         },
         [transmit],
     );
@@ -351,6 +365,7 @@ export const useRealtimeController = ({
                     messageId: message.messageId,
                     content: message.content,
                     editedAt: message.editedAt,
+                    mentions: message.mentions,
                 });
             }
         },
@@ -363,6 +378,36 @@ export const useRealtimeController = ({
         async (channelId, messageId) => {
             await messagesService.deleteMessage(channelId, messageId);
             dispatch({ type: 'deleted', channelId, messageId });
+        },
+        [messagesService],
+    );
+
+    // No optimistic update: the answer already carries the state with its version, so it is applied
+    // as is and the frame that follows is ignored for not being newer. A guessed state would have no
+    // version to compare and would need a rollback.
+    const setReaction = useCallback<RealtimeContextValue['setReaction']>(
+        (channelId, messageId, emoji, reacted) => {
+            const key = `${messageId}:${emoji}`;
+            const inFlight = reactionsInFlight.current.get(key);
+            if (inFlight) return inFlight;
+            const request = (async () => {
+                try {
+                    const result = reacted
+                        ? await messagesService.addReaction(channelId, messageId, emoji)
+                        : await messagesService.removeReaction(channelId, messageId, emoji);
+                    dispatch({
+                        type: 'reactions',
+                        channelId,
+                        messageId: result.messageId,
+                        reactions: result.reactions,
+                        reactionsVersion: result.reactionsVersion,
+                    });
+                } finally {
+                    reactionsInFlight.current.delete(key);
+                }
+            })();
+            reactionsInFlight.current.set(key, request);
+            return request;
         },
         [messagesService],
     );
@@ -428,6 +473,16 @@ export const useRealtimeController = ({
         [client],
     );
 
+    const onPresence = useCallback<RealtimeContextValue['onPresence']>(
+        (handler) => (client ? client.on('presence', handler) : () => {}),
+        [client],
+    );
+
+    const sendActivity = useCallback<RealtimeContextValue['sendActivity']>(
+        (idle) => client?.sendActivity(idle),
+        [client],
+    );
+
     const onMessageCreated = useCallback<RealtimeContextValue['onMessageCreated']>(
         (handler) => (client ? client.on('messageCreated', handler) : () => {}),
         [client],
@@ -435,6 +490,16 @@ export const useRealtimeController = ({
 
     const onReadStateUpdated = useCallback<RealtimeContextValue['onReadStateUpdated']>(
         (handler) => (client ? client.on('readStateUpdated', handler) : () => {}),
+        [client],
+    );
+
+    const onMention = useCallback<RealtimeContextValue['onMention']>(
+        (handler) => (client ? client.on('mention', handler) : () => {}),
+        [client],
+    );
+
+    const onNotificationSettingsUpdated = useCallback<RealtimeContextValue['onNotificationSettingsUpdated']>(
+        (handler) => (client ? client.on('notificationSettingsUpdated', handler) : () => {}),
         [client],
     );
 
@@ -448,13 +513,13 @@ export const useRealtimeController = ({
     const value = useMemo<RealtimeContextValue>(
         () => ({
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
-            loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onVoiceParticipants, onReconnect,
+            setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onPresence, sendActivity, onReconnect,
         }),
         [
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
-            loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onVoiceParticipants, onReconnect,
+            setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onPresence, sendActivity, onReconnect,
         ],
     );
 

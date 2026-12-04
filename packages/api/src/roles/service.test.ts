@@ -123,3 +123,38 @@ describe('deleteRole', () => {
         expect(apiClient.delete).toHaveBeenCalledWith('/api/v1/servers/srv/roles/role-1');
     });
 });
+
+describe('listRolesVersioned', () => {
+    it('returns the list and the ETag of its order', async () => {
+        const { apiClient, service } = setup();
+        apiClient.get.mockResolvedValueOnce({ data: { data: [role] }, headers: { etag: '"v1"' } } as never);
+
+        const versioned = await service.listRolesVersioned('srv');
+
+        expect(apiClient.get).toHaveBeenCalledWith('/api/v1/servers/srv/roles/');
+        expect(versioned).toEqual({ roles: [role], etag: '"v1"' });
+    });
+
+    it('rejects when the response has no ETag', async () => {
+        const { apiClient, service } = setup();
+        apiClient.get.mockResolvedValueOnce({ data: { data: [role] }, headers: {} } as never);
+
+        await expect(service.listRolesVersioned('srv')).rejects.toThrow('ETag');
+    });
+});
+
+describe('reorderRoles', () => {
+    it('sends the whole order with the version it was based on', async () => {
+        const { apiClient, service } = setup();
+        apiClient.put.mockResolvedValueOnce({ data: { data: [role] }, headers: { etag: '"v2"' } } as never);
+
+        const saved = await service.reorderRoles('srv', ['everyone', 'role-1'], '"v1"');
+
+        expect(apiClient.put).toHaveBeenCalledWith(
+            '/api/v1/servers/srv/roles/order',
+            { role_ids: ['everyone', 'role-1'] },
+            { headers: { 'If-Match': '"v1"' } },
+        );
+        expect(saved).toEqual({ roles: [role], etag: '"v2"' });
+    });
+});

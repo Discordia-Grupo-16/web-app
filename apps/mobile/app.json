@@ -3,7 +3,10 @@
     "name": "Discordia",
     "slug": "discordia-mobile",
     "version": "1.0.0",
-    "scheme": "discordia",
+    "scheme": [
+      "discordia",
+      "com.discordia.mobile"
+    ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,9 +21,7 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
-      ],
-      "blockedPermissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.CAMERA"
       ]
     },
@@ -37,7 +38,9 @@
         {
           "photosPermission": "Discordia necesita acceso a tu galería para que puedas cambiar tu avatar."
         }
-      ]
+      ],
+      "expo-web-browser",
+      "expo-sharing"
     ],
     "extra": {
       "router": {},

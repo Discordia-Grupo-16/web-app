@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import type { MessageAttachment } from '@discordia/api';
 import type { ChatMessage, PendingMessage } from './chatStore';
 import type { RealtimeStatus, RejectedMessage } from './realtimeContext';
 import { useRealtime } from './useRealtime';
@@ -13,7 +14,7 @@ export interface ChannelMessages {
     hasMore: boolean;
     loadingMore: boolean;
     loadMoreError: boolean;
-    send: (content: string) => void;
+    send: (content: string, attachments?: MessageAttachment[]) => void;
     retry: (clientMessageId: string) => void;
     discard: (clientMessageId: string) => void;
     loadMore: () => void;
@@ -24,12 +25,17 @@ export interface ChannelMessages {
     editMessage: (messageId: string, content: string) => Promise<void>;
     /** Deletes a message of this channel. Rejects if the server refuses. */
     deleteMessage: (messageId: string) => Promise<void>;
+    /**
+     * Adds (`reacted: true`) or removes the user's reaction to a message of this channel (SCRUM-49).
+     * Rejects if the server refuses; a repeated call while one is in flight sends nothing.
+     */
+    setReaction: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
 }
 
 const NO_MESSAGES: ChatMessage[] = [];
 
 export const useChannelMessages = (channelId: string): ChannelMessages => {
-    const { state, status, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage, loadHistory, retryHistory, loadMoreHistory } =
+    const { state, status, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage, setReaction, loadHistory, retryHistory, loadMoreHistory } =
         useRealtime();
 
     useEffect(() => {
@@ -52,7 +58,10 @@ export const useChannelMessages = (channelId: string): ChannelMessages => {
         [state.pendingOrder, state.pending, channelId],
     );
 
-    const sendToChannel = useCallback((content: string) => send(channelId, content), [send, channelId]);
+    const sendToChannel = useCallback(
+        (content: string, attachments?: MessageAttachment[]) => send(channelId, content, attachments),
+        [send, channelId],
+    );
 
     const loadMore = useCallback(() => {
         const firstMessage = messages[0];
@@ -70,6 +79,11 @@ export const useChannelMessages = (channelId: string): ChannelMessages => {
     const deleteInChannel = useCallback(
         (messageId: string) => deleteMessage(channelId, messageId),
         [deleteMessage, channelId],
+    );
+
+    const reactInChannel = useCallback(
+        (messageId: string, emoji: string, reacted: boolean) => setReaction(channelId, messageId, emoji, reacted),
+        [setReaction, channelId],
     );
 
     const rejected = lastRejected && lastRejected.channelId === channelId ? lastRejected : null;
@@ -93,5 +107,6 @@ export const useChannelMessages = (channelId: string): ChannelMessages => {
         clearRejected,
         editMessage: editInChannel,
         deleteMessage: deleteInChannel,
+        setReaction: reactInChannel,
     };
 };

@@ -1,40 +1,52 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowRightLeft } from 'lucide-react';
+import { useMatch, useNavigate, useParams } from 'react-router-dom';
+import { ArrowRightLeft, Flag } from 'lucide-react';
 import type { Channel, ServerMember } from '@discordia/api';
 import {
     BAN_MEMBERS,
+    CREATE_INVITE,
     KICK_MEMBERS,
     MANAGE_CHANNELS,
     MANAGE_ROLES,
     MANAGE_SERVER,
+    MODERATE_MEMBERS,
     NONE,
     OWNERSHIP_TEXTS,
     PERMISSION_COPY,
+    REPORT_TEXTS,
+    VIEW_AUDIT_LOG,
     VIEW_CHANNEL,
     hasPermission,
     rolesOfMember,
     useAuth,
     useOutgoingOwnershipTransfer,
     usePublicProfiles,
+    useReportSummary,
     UNAVAILABLE_USER_NAME,
     useVoice,
     useServerVoiceRoster,
+    usePresence,
     useVoiceCallParticipants,
     useVoiceRosterViews,
     type RoleDeletionActor,
     type VoiceParticipant,
 } from '@discordia/core';
-import { voiceService } from '@/shared/api';
+import { BannedWordsModal } from '@/features/servers/BannedWordsModal';
+import { presenceService, voiceService } from '@/shared/api';
+import { AuditLogNavLink } from '@/features/auditLog';
 import { ChannelList } from '@/features/channels';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { InviteButton } from '@/features/invitations';
+import { ServerNotificationButton } from '@/features/notifications';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
+import { ReportDialog, ReportsNavSection } from '@/features/reports';
 import { RolesSection, useRoles } from '@/features/roles';
-import { EditServerModal, LeaveServerButton, ServerHeader, useCurrentServer } from '@/features/servers';
+import { DeleteServerModal, EditServerModal, LeaveServerButton, ServerHeader, useCurrentServer } from '@/features/servers';
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
-import { ownershipSource } from '@/shared/api';
+import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
+import { ModerationSection } from './ModerationSection';
+import { newClientId } from '@/shared/ids/newClientId';
 
 const NO_PARTICIPANTS: VoiceParticipant[] = [];
 
@@ -69,13 +81,48 @@ const ProposeDialog = ({ toUserId, serverName, transfer, onClose }: ProposeDialo
     );
 };
 
+interface UserReportDialogProps {
+    serverId: string;
+    userId: string;
+    serverName: string;
+    onClose: () => void;
+    onAccessLost: () => void;
+}
+
+// Mounted only while reporting, so the member's profile is asked for only then.
+const UserReportDialog = ({ serverId, userId, serverName, onClose, onAccessLost }: UserReportDialogProps) => {
+    const profile = usePublicProfiles([userId]).get(userId);
+    return (
+        <ReportDialog
+            source={reportSource}
+            target={{ type: 'user', serverId, userId }}
+            targetName={profile?.name ?? UNAVAILABLE_USER_NAME}
+            serverName={serverName}
+            newClientReportId={newClientId}
+            onClose={onClose}
+            onAccessLost={onAccessLost}
+        />
+    );
+};
+
 // Second column of the layout: the selected server with its channels and roles.
 export const ServerPanel = () => {
     const { serverId, channelId } = useParams();
+    const reportsOpen = useMatch('/servers/:serverId/reports') !== null;
+    const auditLogOpen = useMatch('/servers/:serverId/audit-log') !== null;
     const { user } = useAuth();
-    const { server, loading: loadingServer, updateChannels, updateCategories, updateServer } = useCurrentServer();
+    const {
+        server,
+        loading: loadingServer,
+        updateChannels,
+        updateCategories,
+        updateServer,
+        reload: reloadServer,
+    } = useCurrentServer();
     const navigate = useNavigate();
     const [showSettings, setShowSettings] = useState(false);
+    const [showBannedWords, setShowBannedWords] = useState(false);
+    const [showDeleteServer, setShowDeleteServer] = useState(false);
     const {
         roles,
         loading: loadingRoles,
@@ -107,6 +154,8 @@ export const ServerPanel = () => {
         voiceService.getServerVoiceParticipants,
     );
     const rosterViews = useVoiceRosterViews(roster);
+    // Any member may see it, like the member list: it does not ask for VIEW_CHANNEL (SCRUM-27).
+    const presence = usePresence(serverId, presenceService.getServerPresence);
     // The channel of the call shows LiveKit's list: it is instant and has the mute and who is speaking
     // (W14 and S7). The rest show the roster of `chat`, which does not know who is speaking, only when
     // someone is in it. Another server does not list the call's channel.
@@ -137,6 +186,9 @@ export const ServerPanel = () => {
     // members load, so it does not flash.
     const offerLeave = !isOwner || (!loadingMembers && members.length > 1);
     const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+    const canModerateMembers = hasPermission(permissions, MODERATE_MEMBERS);
+    // "Generar invitación": invita quien tiene CREATE_INVITE. El owner lo tiene siempre.
+    const canInvite = hasPermission(permissions, CREATE_INVITE);
 
     // Only the owner transfers the ownership, whatever its permissions (SCRUM-35).
     const transfer = useOutgoingOwnershipTransfer({
@@ -162,6 +214,14 @@ export const ServerPanel = () => {
     };
     useLiveRefresh({ resources: ['ownershipTransfers'], serverId, refresh: transfer.reload, enabled: isOwner });
     const [proposingTo, setProposingTo] = useState<string | null>(null);
+    const [reportingUser, setReportingUser] = useState<string | null>(null);
+
+    // Moderators see the reports and their counter (MODERATE_MEMBERS, which ADMINISTRATOR and the
+    // owner include). Without it the hook asks for nothing and nothing is drawn.
+    const canModerate = hasPermission(permissions, MODERATE_MEMBERS);
+    const canViewAuditLog = hasPermission(permissions, VIEW_AUDIT_LOG);
+    const reportSummary = useReportSummary({ source: reportSource, serverId, enabled: canModerate });
+    useLiveRefresh({ resources: ['reports'], serverId, refresh: reportSummary.reload, enabled: canModerate });
     const membersRef = useRef<HTMLDivElement>(null);
 
     // The recipient left between opening the list and confirming: the list is out of date.
@@ -171,21 +231,35 @@ export const ServerPanel = () => {
     }, [transferError, reloadMembers]);
 
     const pending = transfer.view.kind === 'pending';
-    const renderMemberActions = isOwner
-        ? (member: ServerMember) =>
-              member.user_id === user?.id ? null : (
-                  <button
-                      onClick={() => setProposingTo(member.user_id)}
-                      disabled={pending}
-                      className="opacity-0 group-hover/member:opacity-100 transition-opacity p-1 rounded shrink-0"
-                      style={{ color: '#8e9297', cursor: pending ? 'not-allowed' : 'pointer' }}
-                      title={OWNERSHIP_TEXTS.transfer}
-                      aria-label={OWNERSHIP_TEXTS.transfer}
-                  >
-                      <ArrowRightLeft size={13} />
-                  </button>
-              )
-        : undefined;
+    // Anyone can report another member; only the owner transfers the server.
+    const renderMemberActions = (member: ServerMember) =>
+        member.user_id === user?.id ? null : (
+            <>
+                <button
+                    onClick={() => setReportingUser(member.user_id)}
+                    className="p-1 rounded shrink-0"
+                    style={{ color: '#8e9297' }}
+                    title={REPORT_TEXTS.action}
+                    aria-label={REPORT_TEXTS.action}
+                    onMouseEnter={e => (e.currentTarget.style.color = '#faa61a')}
+                    onMouseLeave={e => (e.currentTarget.style.color = '#8e9297')}
+                >
+                    <Flag size={13} />
+                </button>
+                {isOwner && (
+                    <button
+                        onClick={() => setProposingTo(member.user_id)}
+                        disabled={pending}
+                        className="p-1 rounded shrink-0"
+                        style={{ color: '#8e9297', cursor: pending ? 'not-allowed' : 'pointer' }}
+                        title={OWNERSHIP_TEXTS.transfer}
+                        aria-label={OWNERSHIP_TEXTS.transfer}
+                    >
+                        <ArrowRightLeft size={13} />
+                    </button>
+                )}
+            </>
+        );
 
     return (
         <aside
@@ -194,11 +268,26 @@ export const ServerPanel = () => {
         >
             <ServerHeader
                 title={serverId ? (server?.name ?? '...') : 'Seleccioná un servidor'}
+                badge={canModerate ? reportSummary.pendingGroups : null}
+                badgeLabel={REPORT_TEXTS.pendingBadge(reportSummary.pendingGroups ?? 0)}
                 bannerUrl={server?.banner_url}
                 iconUrl={server?.avatar_url}
                 actions={serverId && (
                     <>
-                        {isOwner && <InviteButton serverId={serverId} />}
+                        {/* Any member chooses how the server notifies them (SCRUM-77, SCRUM-78). */}
+                        {server && <ServerNotificationButton serverId={serverId} serverName={server.name} />}
+                        {canInvite && <InviteButton serverId={serverId} />}
+                        {canModerateMembers && (
+                            <button
+                                onClick={() => setShowBannedWords(true)}
+                                title="Palabras baneadas"
+                                aria-label="Administrar palabras baneadas"
+                                className="transition-colors"
+                                style={{ color: '#99aab5', cursor: 'pointer' }}
+                            >
+                                🚫
+                            </button>
+                        )}
                         {canManageServer && (
                             <button
                                 onClick={() => setShowSettings(true)}
@@ -217,6 +306,13 @@ export const ServerPanel = () => {
                     server={server}
                     onClose={() => setShowSettings(false)}
                     onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
+                />
+            )}
+            {showBannedWords && canModerateMembers && serverId && (
+                <BannedWordsModal
+                    key={serverId}
+                    serverId={serverId}
+                    onClose={() => setShowBannedWords(false)}
                 />
             )}
 
@@ -258,6 +354,12 @@ export const ServerPanel = () => {
                             onRoleDeleted={handleRoleDeleted}
                             onRolesReloaded={replaceRoles}
                             onServerGone={() => navigate('/')}
+                            onRolesReordered={reordered => {
+                                replaceRoles(reordered);
+                                // The roles of every member come ordered by position, and with
+                                // them who is above whom.
+                                reloadMembers();
+                            }}
                         />
                         <div ref={membersRef}>
                             <OutgoingTransferNotice
@@ -269,11 +371,13 @@ export const ServerPanel = () => {
                             <MembersSection
                                 serverId={serverId}
                                 members={members}
+                                presence={presence}
                                 roles={roles}
                                 ownerId={server?.owner_id}
                                 canManage={hasPermission(permissions, MANAGE_ROLES)}
                                 canKick={hasPermission(permissions, KICK_MEMBERS)}
                                 canBan={canBan}
+                                canModerate={hasPermission(permissions, MODERATE_MEMBERS)}
                                 onRolesChange={setMemberRoles}
                                 onMemberKicked={removeMember}
                                 onMemberBanned={userId => {
@@ -281,13 +385,27 @@ export const ServerPanel = () => {
                                     // Without this the new ban would only show up with the next poll.
                                     reloadBans();
                                 }}
+                                onMuteChanged={reloadMembers}
                                 renderMemberActions={renderMemberActions}
                                 onStale={handleStale}
+                                actor={roleDeletionActor}
                             />
                         </div>
                         {/* Not part of the panel's `loading`: the bans only start loading once the
                             server says the caller has the bit, and hiding every section a second
                             time would blink the panel. The section waits on its own instead. */}
+                        {(canModerate || canViewAuditLog) && (
+                            <ModerationSection>
+                                {canModerate && (
+                                    <ReportsNavSection
+                                        serverId={serverId}
+                                        pendingGroups={reportSummary.pendingGroups}
+                                        active={reportsOpen}
+                                    />
+                                )}
+                                {canViewAuditLog && <AuditLogNavLink serverId={serverId} active={auditLogOpen} />}
+                            </ModerationSection>
+                        )}
                         {canBan && !loadingBans && (
                             <BansSection
                                 serverId={serverId}
@@ -306,6 +424,41 @@ export const ServerPanel = () => {
                     isOwner={isOwner}
                     pendingTransferTo={transfer.view.kind === 'pending' ? transfer.view.toName : null}
                     onTransferRequested={() => membersRef.current?.scrollIntoView?.({ behavior: 'smooth' })}
+                />
+            )}
+
+            {serverId && isOwner && (
+                <div
+                    className="flex items-center px-3 py-2"
+                    style={{ borderTop: offerLeave ? 'none' : '1px solid #202225', background: '#292b2f' }}
+                >
+                    <button
+                        onClick={() => setShowDeleteServer(true)}
+                        className="flex items-center gap-2 text-xs px-2 py-1 rounded w-full transition-colors"
+                        style={{ color: '#ed4245' }}
+                        onMouseEnter={e => (e.currentTarget.style.background = 'rgba(237,66,69,0.1)')}
+                        onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                    >
+                        🗑 Eliminar servidor
+                    </button>
+                </div>
+            )}
+
+            {showDeleteServer && serverId && server && (
+                <DeleteServerModal
+                    serverId={serverId}
+                    serverName={server.name}
+                    onClose={() => setShowDeleteServer(false)}
+                />
+            )}
+
+            {serverId && reportingUser && (
+                <UserReportDialog
+                    serverId={serverId}
+                    userId={reportingUser}
+                    serverName={server?.name ?? ''}
+                    onClose={() => setReportingUser(null)}
+                    onAccessLost={reloadServer}
                 />
             )}
 

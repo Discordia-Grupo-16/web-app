@@ -1,10 +1,16 @@
+import type { MentionsDto } from '../messages/types';
+import type { NotificationSetting } from '../notificationSettings/types';
 import type {
     ErrorFrame,
     InvalidateFrame,
+    MentionFrame,
     MessageAckFrame,
     MessageCreatedFrame,
     MessageUpdatedFrame,
     MessageDeletedFrame,
+    MessageReactionsFrame,
+    NotificationSettingsUpdatedFrame,
+    PresenceFrame,
     ReadStateUpdatedFrame,
     ServerFrame,
     VoiceParticipantsUpdatedFrame,
@@ -62,6 +68,7 @@ export interface SendMessageInput {
     channelId: string;
     content: string;
     clientMessageId: string;
+    attachments?: import('../messages/types').MessageAttachment[];
 }
 
 export interface RealtimeEventMap {
@@ -70,9 +77,13 @@ export interface RealtimeEventMap {
     messageCreated: (frame: MessageCreatedFrame) => void;
     messageUpdated: (frame: MessageUpdatedFrame) => void;
     messageDeleted: (frame: MessageDeletedFrame) => void;
+    messageReactions: (frame: MessageReactionsFrame) => void;
+    mention: (frame: MentionFrame) => void;
     invalidate: (frame: InvalidateFrame) => void;
     voiceParticipants: (frame: VoiceParticipantsUpdatedFrame) => void;
     readStateUpdated: (frame: ReadStateUpdatedFrame) => void;
+    notificationSettingsUpdated: (frame: NotificationSettingsUpdatedFrame) => void;
+    presence: (frame: PresenceFrame) => void;
     errorFrame: (frame: ErrorFrame) => void;
     terminated: (event: { code: number; reason: string }) => void;
 }
@@ -81,6 +92,12 @@ export interface RealtimeClient {
     connect(): void;
     disconnect(): void;
     sendMessage(input: SendMessageInput): void;
+    /**
+     * Says whether the user is idle (SCRUM-27). Safe to call without an open socket: the client
+     * remembers it and tells each new connection, which the server considers active. `disconnect()`
+     * forgets it.
+     */
+    sendActivity(idle: boolean): void;
     getState(): ConnectionState;
     on<K extends keyof RealtimeEventMap>(event: K, handler: RealtimeEventMap[K]): () => void;
 }
@@ -101,6 +118,44 @@ function resolveWebSocketImpl(injected?: WebSocketConstructor): WebSocketConstru
 // Builds the query manually instead of `new URL(...).searchParams`: React
 // Native's URL polyfill can throw "not implemented" on searchParams.set, and
 // this module has to work unchanged on mobile.
+/**
+ * The mentions of a frame, or the empty value when they are missing or malformed (SCRUM-47). A frame
+ * from a `chat` older than SCRUM-47, or from an old instance during a deploy, carries no `mentions`;
+ * the message is still good, it just mentions no one, so it is completed instead of dropped.
+ */
+function mentionsOf(value: unknown): MentionsDto {
+    const m = value as Partial<MentionsDto> | null | undefined;
+    if (
+        m &&
+        Array.isArray(m.userIds) &&
+        Array.isArray(m.roleIds) &&
+        typeof m.everyone === 'boolean'
+    ) {
+        return { userIds: m.userIds, roleIds: m.roleIds, everyone: m.everyone };
+    }
+    return { userIds: [], roleIds: [], everyone: false };
+}
+
+const NOTIFICATION_LEVELS: readonly unknown[] = ['all', 'mentions', 'none'];
+
+/**
+ * Whether a frame's setting can be applied (SCRUM-78). The client keys it by scope, orders it by
+ * `updatedAt`, drops it with its server on leaving, and feeds `level` to the highlight rule, so a
+ * setting missing any of those, or with a level the rule does not know, is dropped instead.
+ */
+function isNotificationSetting(value: unknown): value is NotificationSetting {
+    const s = value as Partial<NotificationSetting> | null | undefined;
+    return (
+        !!s &&
+        (s.scopeType === 'server' || s.scopeType === 'channel') &&
+        typeof s.scopeId === 'string' &&
+        typeof s.serverId === 'string' &&
+        typeof s.updatedAt === 'string' &&
+        typeof s.muted === 'boolean' &&
+        (s.level === null || NOTIFICATION_LEVELS.includes(s.level))
+    );
+}
+
 function buildConnectionUrl(baseUrl: string, ticket: string): string {
     const separator = baseUrl.includes('?') ? '&' : '?';
     return `${baseUrl}${separator}ticket=${encodeURIComponent(ticket)}`;
@@ -125,6 +180,7 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
     let reconnectTimer: number | null = null;
     let deliberateClose = false;
     let connectAttemptId = 0;
+    let idle = false;
 
     const listeners: { [K in keyof RealtimeEventMap]: Set<RealtimeEventMap[K]> } = {
         stateChange: new Set(),
@@ -132,9 +188,13 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
         messageCreated: new Set(),
         messageUpdated: new Set(),
         messageDeleted: new Set(),
+        messageReactions: new Set(),
+        mention: new Set(),
         invalidate: new Set(),
         voiceParticipants: new Set(),
         readStateUpdated: new Set(),
+        notificationSettingsUpdated: new Set(),
+        presence: new Set(),
         errorFrame: new Set(),
         terminated: new Set(),
     };
@@ -179,6 +239,8 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
         ws.onopen = () => {
             if (attemptId !== connectAttemptId) return;
             backoffMs = minBackoffMs;
+            // A new connection starts as active on the server.
+            if (idle) writeActivity();
             setState('open');
         };
 
@@ -192,10 +254,10 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
             }
             switch (frame.type) {
                 case 'message.ack':
-                    emit('ack', frame);
+                    emit('ack', { ...frame, mentions: mentionsOf(frame.mentions) });
                     break;
                 case 'message.created':
-                    emit('messageCreated', frame);
+                    emit('messageCreated', { ...frame, mentions: mentionsOf(frame.mentions) });
                     break;
                 case 'message.updated':
                     // Without these fields there is nothing to apply or to order the edit by.
@@ -205,13 +267,37 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
                         typeof frame.content === 'string' &&
                         typeof frame.editedAt === 'string'
                     ) {
-                        emit('messageUpdated', frame);
+                        emit('messageUpdated', { ...frame, mentions: mentionsOf(frame.mentions) });
                     }
                     break;
                 case 'message.deleted':
                     // Without these there is nothing to remove.
                     if (typeof frame.messageId === 'string' && typeof frame.channelId === 'string') {
                         emit('messageDeleted', frame);
+                    }
+                    break;
+                case 'message.reactions':
+                    // Without these fields there is nothing to apply the list to or to order it by.
+                    if (
+                        typeof frame.messageId === 'string' &&
+                        typeof frame.channelId === 'string' &&
+                        Array.isArray(frame.reactions) &&
+                        typeof frame.reactionsVersion === 'number'
+                    ) {
+                        emit('messageReactions', frame);
+                    }
+                    break;
+                case 'mention':
+                    // Without these fields the notice cannot be placed in a channel, deduplicated by
+                    // message, ordered, or recognised as the user's own.
+                    if (
+                        typeof frame.messageId === 'string' &&
+                        typeof frame.channelId === 'string' &&
+                        typeof frame.serverId === 'string' &&
+                        typeof frame.authorId === 'string' &&
+                        typeof frame.createdAt === 'string'
+                    ) {
+                        emit('mention', frame);
                     }
                     break;
                 case 'invalidate':
@@ -234,6 +320,19 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
                 case 'read-state.updated':
                     // Without a list there is nothing to apply.
                     if (Array.isArray(frame.states)) emit('readStateUpdated', frame);
+                    break;
+                case 'notification-settings.updated':
+                    if (isNotificationSetting(frame.setting)) emit('notificationSettingsUpdated', frame);
+                    break;
+                case 'presence':
+                    // Without these fields it cannot be placed or ordered.
+                    if (
+                        typeof frame.userId === 'string' &&
+                        typeof frame.status === 'string' &&
+                        typeof frame.updatedAt === 'string'
+                    ) {
+                        emit('presence', frame);
+                    }
                     break;
                 case 'error':
                     emit('errorFrame', frame);
@@ -298,6 +397,7 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
     function disconnect(): void {
         deliberateClose = true;
         connectAttemptId += 1;
+        idle = false;
         clearReconnectTimer();
         if (socket) {
             socket.close(1000, 'client disconnect');
@@ -316,8 +416,20 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
                 channelId: input.channelId,
                 content: input.content,
                 clientMessageId: input.clientMessageId,
+                ...(input.attachments?.length ? { attachments: input.attachments } : {}),
             }),
         );
+    }
+
+    function writeActivity(): void {
+        if (!socket || socket.readyState !== READY_STATE_OPEN) return;
+        socket.send(JSON.stringify({ type: 'presence.activity', idle }));
+    }
+
+    function sendActivity(next: boolean): void {
+        if (next === idle) return;
+        idle = next;
+        writeActivity();
     }
 
     function getState(): ConnectionState {
@@ -334,7 +446,7 @@ export function createRealtimeClient(config: RealtimeClientConfig): RealtimeClie
         };
     }
 
-    return { connect, disconnect, sendMessage, getState, on };
+    return { connect, disconnect, sendMessage, sendActivity, getState, on };
 }
 
 export type { WebSocketConstructor, WebSocketLike };

@@ -1,28 +1,40 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    ROLE_REORDER_TEXTS,
     ADMINISTRATOR,
     BAN_MEMBERS,
+    CREATE_INVITE,
     KICK_MEMBERS,
     MANAGE_CHANNELS,
     MANAGE_ROLES,
     MANAGE_SERVER,
+    MODERATE_MEMBERS,
     PERMISSION_COPY,
     PublicProfilesProvider,
     SEND_MESSAGES,
+    VIEW_AUDIT_LOG,
     VIEW_CHANNEL,
 } from '@discordia/core';
 import type { OwnershipTransfer, Role, Server, ServerBan, ServerMember } from '@discordia/api';
 import { CurrentServerProvider } from '@/features/servers';
-import { membersService, ownershipSource, rolesService, serversService } from '@/shared/api';
+import { bannedWordsService, membersService, ownershipSource, reportSource, rolesService, serversService } from '@/shared/api';
 import { ServerPanel } from './ServerPanel';
 
 const OWNER = 'owner';
 const ME = 'me';
 
 vi.mock('@/shared/api', () => ({
+    reportSource: {
+        hasPendingReport: vi.fn(async () => false),
+        createReport: vi.fn(),
+        listReportGroups: vi.fn(),
+        getPendingGroupCount: vi.fn(async () => 0),
+        reviewReportGroup: vi.fn(),
+        getReportSnapshots: vi.fn(async () => []),
+    },
     ownershipSource: {
         getServerTransfer: vi.fn(),
         proposeTransfer: vi.fn(),
@@ -34,7 +46,14 @@ vi.mock('@/shared/api', () => ({
         getServers: vi.fn(),
     },
     serversService: { getServer: vi.fn(), updateServer: vi.fn() },
-    rolesService: { listRoles: vi.fn(), deleteRole: vi.fn() },
+    bannedWordsService: { list: vi.fn(), ban: vi.fn(), unban: vi.fn() },
+    presenceService: { getServerPresence: vi.fn(async () => []) },
+    rolesService: {
+        listRoles: vi.fn(),
+        deleteRole: vi.fn(),
+        listRolesVersioned: vi.fn(),
+        reorderRoles: vi.fn(),
+    },
     membersService: {
         listMembers: vi.fn(),
         banMember: vi.fn(),
@@ -69,6 +88,7 @@ const server = (myPermissions: number, ownerId = OWNER): Server => ({
     created_at: '2026-10-01T00:00:00Z',
     my_permissions: myPermissions,
     my_permission_names: [],
+    my_muted_until: null,
     channels: [
         {
             id: 'c1',
@@ -87,11 +107,30 @@ const server = (myPermissions: number, ownerId = OWNER): Server => ({
 const MILTON: ServerMember = {
     user_id: 'milton',
     joined_at: '2026-10-01T00:00:00Z',
+    muted_until: null,
     roles: [],
 };
 
+// Whoever bans has to be above whom they ban: here, with a role above Milton.
+const MODERATOR_ROLE: Role = {
+    id: 'mod',
+    server_id: 'srv',
+    name: 'Moderador',
+    is_default: false,
+    permissions: 0,
+    permission_names: [],
+    position: 3,
+    created_at: '2026-10-01T00:00:00Z',
+};
+const ME_AS_MODERATOR: ServerMember = {
+    user_id: ME,
+    joined_at: '2026-10-01T00:00:00Z',
+    roles: [MODERATOR_ROLE],
+    muted_until: null,
+};
+
 // The owner is a member too: the member list always has their row.
-const OWNER_AS_MEMBER: ServerMember = { user_id: ME, joined_at: '2026-10-01T00:00:00Z', roles: [] };
+const OWNER_AS_MEMBER: ServerMember = { user_id: ME, joined_at: '2026-10-01T00:00:00Z', roles: [], muted_until: null };
 
 const BAN_OF_MILTON: ServerBan = {
     user_id: 'milton',
@@ -183,6 +222,12 @@ describe('ServerPanel: qué se ve según el permiso', () => {
         expect(createRole()).not.toBeInTheDocument();
     });
 
+    it('cualquier miembro elige las notificaciones del servidor (SCRUM-78)', async () => {
+        await renderPanel(VIEW_CHANNEL);
+
+        expect(screen.getByRole('button', { name: 'Notificaciones del servidor' })).toBeInTheDocument();
+    });
+
     it('la sección de miembros se ve siempre', async () => {
         // Ver quién está no es gestionar: el backend tampoco pide MANAGE_ROLES
         // para el listado.
@@ -200,7 +245,7 @@ describe('ServerPanel: qué se ve según el permiso', () => {
     });
 
     it('con BAN_MEMBERS aparece la acción de banear', async () => {
-        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [MILTON]);
+        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [ME_AS_MODERATOR, MILTON]);
 
         expect(banMember()).toBeInTheDocument();
     });
@@ -223,7 +268,7 @@ describe('ServerPanel: qué se ve según el permiso', () => {
 
     it('al banear desde Miembros, el baneado aparece en Baneados sin esperar al poll', async () => {
         vi.mocked(membersService.banMember).mockResolvedValue(undefined);
-        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [MILTON]);
+        await renderPanel(VIEW_CHANNEL | BAN_MEMBERS, OWNER, [ME_AS_MODERATOR, MILTON]);
         await screen.findByText(PERMISSION_COPY.bansTitle(0));
         vi.mocked(membersService.listBans).mockResolvedValue([BAN_OF_MILTON]);
         const user = userEvent.setup();
@@ -283,18 +328,52 @@ describe('ServerPanel: configuración del servidor', () => {
     });
 });
 
+describe('ServerPanel: palabras baneadas', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(bannedWordsService.list).mockResolvedValue({
+            data: [],
+            meta: { total: 0, limit: 20, offset: 0 },
+        });
+    });
+
+    it('ofrece administrarlas con MODERATE_MEMBERS, sin requerir MANAGE_SERVER', async () => {
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
+
+        expect(screen.getByRole('button', { name: 'Administrar palabras baneadas' })).toBeInTheDocument();
+        expect(screen.queryByTitle('Configuración del servidor')).not.toBeInTheDocument();
+    });
+
+    it('no las ofrece con MANAGE_SERVER solamente', async () => {
+        await renderPanel(VIEW_CHANNEL | MANAGE_SERVER);
+
+        expect(screen.queryByRole('button', { name: 'Administrar palabras baneadas' })).not.toBeInTheDocument();
+        expect(screen.getByTitle('Configuración del servidor')).toBeInTheDocument();
+    });
+
+    it('abre el modal y carga las palabras del servidor desde el botón', async () => {
+        const user = userEvent.setup();
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
+
+        await user.click(screen.getByRole('button', { name: 'Administrar palabras baneadas' }));
+
+        expect(await screen.findByRole('dialog', { name: 'Palabras baneadas' })).toBeInTheDocument();
+        expect(bannedWordsService.list).toHaveBeenCalledWith('srv', 20, 0);
+    });
+});
+
 describe('ServerPanel: invitar', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
 
-    it('el dueño ve el botón de invitar', async () => {
-        await renderPanel(VIEW_CHANNEL, ME);
+    it('quien tiene CREATE_INVITE ve el botón de invitar, aunque no sea el dueño', async () => {
+        await renderPanel(VIEW_CHANNEL | CREATE_INVITE);
 
         expect(screen.getByRole('button', { name: 'Invitar' })).toBeInTheDocument();
     });
 
-    it('un miembro que no es dueño no lo ve', async () => {
+    it('sin CREATE_INVITE no lo ve, aunque sea miembro', async () => {
         await renderPanel(VIEW_CHANNEL);
 
         expect(screen.queryByRole('button', { name: 'Invitar' })).not.toBeInTheDocument();
@@ -311,7 +390,7 @@ describe('ServerPanel: transferir la propiedad', () => {
         created_at: '2026-11-05T10:00:00Z',
         resolved_at: null,
     };
-    const ME_AS_MEMBER: ServerMember = { user_id: ME, joined_at: '2026-10-01T00:00:00Z', roles: [] };
+    const ME_AS_MEMBER: ServerMember = { user_id: ME, joined_at: '2026-10-01T00:00:00Z', roles: [], muted_until: null };
     const transferButtons = () => screen.queryAllByRole('button', { name: 'Transferir servidor' });
 
     beforeEach(() => {
@@ -383,5 +462,131 @@ describe('ServerPanel: eliminar un rol', () => {
         await user.click(screen.getAllByRole('button', { name: 'Cerrar' }).at(-1)!);
 
         expect(await screen.findByText('Inicio')).toBeInTheDocument();
+    });
+});
+
+describe('ServerPanel: reportes', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('MODERATE_MEMBERS muestra la sección Moderación con Reportes y el contador junto al nombre', async () => {
+        vi.mocked(reportSource.getPendingGroupCount).mockResolvedValue(2);
+
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
+
+        expect(await screen.findByText('Moderación')).toBeInTheDocument();
+        const link = await screen.findByRole('link', { name: /Reportes/ });
+        expect(link).toHaveAttribute('href', '/servers/srv/reports');
+        expect(await screen.findAllByLabelText('2 reportes pendientes')).toHaveLength(2);
+        expect(reportSource.getPendingGroupCount).toHaveBeenCalledWith('srv');
+    });
+
+    it('sin MODERATE_MEMBERS no hay sección ni contador, y no se pide nada', async () => {
+        await renderPanel(VIEW_CHANNEL);
+
+        expect(screen.queryByText('Moderación')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Reportes/ })).not.toBeInTheDocument();
+        expect(reportSource.getPendingGroupCount).not.toHaveBeenCalled();
+    });
+
+    it('cualquier miembro puede reportar a otro, pero no a sí mismo', async () => {
+        await renderPanel(VIEW_CHANNEL, OWNER, [MILTON, OWNER_AS_MEMBER]);
+
+        const flags = await screen.findAllByRole('button', { name: 'Reportar' });
+        expect(flags).toHaveLength(1);
+        await userEvent.setup().click(flags[0]);
+
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        expect(reportSource.hasPendingReport).toHaveBeenCalledWith('srv', 'user', 'milton');
+    });
+});
+
+describe('ServerPanel: registro de auditoría', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('VIEW_AUDIT_LOG muestra el enlace al registro dentro de Moderación', async () => {
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS | VIEW_AUDIT_LOG);
+
+        expect(await screen.findByText('Moderación')).toBeInTheDocument();
+        const link = await screen.findByRole('link', { name: 'Registro de auditoría' });
+        expect(link).toHaveAttribute('href', '/servers/srv/audit-log');
+        expect(screen.getByRole('link', { name: /Reportes/ })).toBeInTheDocument();
+    });
+
+    it('expulsar, banear y silenciar sin el bit no muestran el enlace', async () => {
+        await renderPanel(VIEW_CHANNEL | KICK_MEMBERS | BAN_MEMBERS | MODERATE_MEMBERS);
+
+        expect(await screen.findByRole('link', { name: /Reportes/ })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Registro de auditoría' })).not.toBeInTheDocument();
+    });
+
+    it('con el bit y sin MODERATE_MEMBERS, Moderación tiene solo el registro', async () => {
+        await renderPanel(VIEW_CHANNEL | VIEW_AUDIT_LOG);
+
+        expect(await screen.findByText('Moderación')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Registro de auditoría' })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Reportes/ })).not.toBeInTheDocument();
+    });
+
+    it('sin ninguno de los dos no hay sección', async () => {
+        await renderPanel(VIEW_CHANNEL);
+
+        await screen.findAllByText(/./);
+        expect(screen.queryByText('Moderación')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Registro de auditoría' })).not.toBeInTheDocument();
+    });
+});
+
+describe('ServerPanel: reordenar roles', () => {
+    const asRole = (id: string, position: number): Role => ({
+        id,
+        server_id: 'srv',
+        name: id,
+        is_default: id === 'everyone',
+        permissions: 0,
+        permission_names: [],
+        position,
+        created_at: '2026-10-01T00:00:00Z',
+    });
+    const before = [asRole('everyone', 0), asRole('Escritor', 1), asRole('Moderador', 2)];
+    const after = [asRole('everyone', 0), asRole('Moderador', 1), asRole('Escritor', 2)];
+
+    // jsdom lays nothing out: each row of the window gets a 40px slot for the keyboard sensor.
+    const originalRect = Element.prototype.getBoundingClientRect;
+    beforeEach(() => {
+        vi.clearAllMocks();
+        Element.prototype.getBoundingClientRect = function (this: Element) {
+            const row = this.closest('[data-role-id]');
+            if (!row?.parentElement) return originalRect.call(this);
+            const index = Array.from(row.parentElement.children).indexOf(row);
+            return { x: 0, y: index * 40, top: index * 40, left: 0, bottom: index * 40 + 40, right: 300, width: 300, height: 40, toJSON: () => ({}) } as DOMRect;
+        };
+    });
+    afterEach(() => {
+        Element.prototype.getBoundingClientRect = originalRect;
+    });
+
+    it('after saving, the role list is in the new order and the members are read again', async () => {
+        vi.mocked(rolesService.listRolesVersioned).mockResolvedValue({ roles: before, etag: '"v1"' });
+        vi.mocked(rolesService.reorderRoles).mockResolvedValue({ roles: after, etag: '"v2"' });
+        await renderPanel(VIEW_CHANNEL | MANAGE_ROLES, ME, [OWNER_AS_MEMBER], before);
+        const user = userEvent.setup();
+        const readsOfMembers = vi.mocked(membersService.listMembers).mock.calls.length;
+
+        await user.click(await screen.findByRole('button', { name: ROLE_REORDER_TEXTS.action }));
+        (await screen.findByRole('button', { name: 'Mover Escritor' })).focus();
+        await user.keyboard(' ');
+        await user.keyboard('{ArrowUp}');
+        await user.keyboard(' ');
+        await user.click(screen.getByRole('button', { name: ROLE_REORDER_TEXTS.save }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: ROLE_REORDER_TEXTS.title })).not.toBeInTheDocument());
+        expect(rolesService.reorderRoles).toHaveBeenCalledWith('srv', ['everyone', 'Moderador', 'Escritor'], '"v1"');
+        const names = screen.getAllByText(/^(Moderador|Escritor)$/).map(e => e.textContent);
+        expect(names.slice(0, 2)).toEqual(['Escritor', 'Moderador']);
+        await waitFor(() => expect(vi.mocked(membersService.listMembers).mock.calls.length).toBeGreaterThan(readsOfMembers));
     });
 });

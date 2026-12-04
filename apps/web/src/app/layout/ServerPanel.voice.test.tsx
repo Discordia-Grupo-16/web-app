@@ -16,9 +16,18 @@ import { useCurrentServer } from '@/features/servers';
 import { ServerPanel } from './ServerPanel';
 
 vi.mock('@/shared/api', () => ({
+    reportSource: {
+        hasPendingReport: vi.fn(async () => false),
+        createReport: vi.fn(),
+        listReportGroups: vi.fn(),
+        getPendingGroupCount: vi.fn(async () => 0),
+        reviewReportGroup: vi.fn(),
+        getReportSnapshots: vi.fn(async () => []),
+    },
     channelsService: {},
     ownershipSource: {},
     voiceService: { getServerVoiceParticipants: vi.fn() },
+    presenceService: { getServerPresence: vi.fn(async () => []) },
 }));
 vi.mock('@/features/invitations', () => ({ InviteButton: () => null }));
 vi.mock('@/features/roles', () => ({
@@ -79,7 +88,11 @@ const inCallAt = (channelId: string, serverId: string): Partial<VoiceContextValu
         muted: false,
         micPending: false,
         reconnecting: false,
-        participants: [{ userId: 'ana', isLocal: false, muted: false, joinedAt: 1, seenOrder: 0 }],
+        serverMuted: false,
+        serverMutedUntil: null,
+        cameraPending: false,
+        cameraProblem: null,
+        participants: [{ userId: 'ana', isLocal: false, muted: false, cameraOn: false, joinedAt: 1, seenOrder: 0 }],
     },
 });
 

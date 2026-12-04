@@ -5,20 +5,26 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { Channel, ServerMember } from '@discordia/api';
 import {
   BAN_MEMBERS,
+  CREATE_INVITE,
   KICK_MEMBERS,
   MANAGE_CHANNELS,
   MANAGE_ROLES,
   MANAGE_SERVER,
+  MODERATE_MEMBERS,
   NONE,
   OWNERSHIP_TEXTS,
   PERMISSION_COPY,
+  REPORT_TEXTS,
   UNAVAILABLE_USER_NAME,
+  VIEW_AUDIT_LOG,
   VIEW_CHANNEL,
   hasPermission,
   rolesOfMember,
   useAuth,
   useOutgoingOwnershipTransfer,
+  usePresence,
   usePublicProfiles,
+  useReportSummary,
   useVoice,
   useServerVoiceRoster,
   useVoiceCallParticipants,
@@ -26,16 +32,21 @@ import {
   type RoleDeletionActor,
   type VoiceParticipant,
 } from '@discordia/core';
-import { voiceService } from '@/shared/api';
+import { presenceService, voiceService } from '@/shared/api';
+import { AuditLogRow } from '@/features/auditLog';
 import { ChannelSection } from '@/features/channels';
 import { InvitationsSection } from '@/features/invitations';
+import { ServerNotificationButton } from '@/features/notifications';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
+import { ReportSheet, ReportsSection } from '@/features/reports';
 import { RolesSection, useRoles } from '@/features/roles';
-import { EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
+import { BannedWordsModal, DeleteServerModal, EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
-import { ownershipSource } from '@/shared/api';
+import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
+import { newClientId } from '@/shared/ids/newClientId';
+import { SectionHeader } from '@/shared/ui/SectionHeader';
 
 const NO_PARTICIPANTS: VoiceParticipant[] = [];
 
@@ -70,12 +81,46 @@ function ProposeDialog({ toUserId, serverName, transfer, onClose }: ProposeDialo
   );
 }
 
+interface UserReportSheetProps {
+  serverId: string;
+  userId: string;
+  serverName: string;
+  onClose: () => void;
+  onAccessLost: () => void;
+}
+
+// Mounted only while reporting, so the member's profile is asked for only then.
+function UserReportSheet({ serverId, userId, serverName, onClose, onAccessLost }: UserReportSheetProps) {
+  const profile = usePublicProfiles([userId]).get(userId);
+  return (
+    <ReportSheet
+      source={reportSource}
+      target={{ type: 'user', serverId, userId }}
+      targetName={profile?.name ?? UNAVAILABLE_USER_NAME}
+      serverName={serverName}
+      newClientReportId={newClientId}
+      onClose={onClose}
+      onAccessLost={onAccessLost}
+    />
+  );
+}
+
 export default function ServerScreen() {
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const { user } = useAuth();
-  const { server, loading: loadingServer, updateChannels, updateCategories, updateServer, setLeaving } = useServerDetails(serverId);
+  const {
+    server,
+    loading: loadingServer,
+    updateChannels,
+    updateCategories,
+    updateServer,
+    setLeaving,
+    reload: reloadServer,
+  } = useServerDetails(serverId);
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
+  const [showBannedWords, setShowBannedWords] = useState(false);
+  const [showDeleteServer, setShowDeleteServer] = useState(false);
   const {
     roles,
     loading: loadingRoles,
@@ -92,6 +137,8 @@ export default function ServerScreen() {
     removeMember,
     reload: reloadMembers,
   } = useMembers(serverId);
+  // Any member may see it, like the member list: it does not ask for VIEW_CHANNEL (SCRUM-27).
+  const presence = usePresence(serverId, presenceService.getServerPresence);
 
   // Leaving is not a permission but a condition: the owner cannot leave their own server, they
   // transfer it or delete it first. That is why this is still an ownership check and not a bit.
@@ -107,6 +154,15 @@ export default function ServerScreen() {
   });
   useLiveRefresh({ resources: ['ownershipTransfers'], serverId, refresh: transfer.reload });
   const [proposingTo, setProposingTo] = useState<string | null>(null);
+  const [reportingUser, setReportingUser] = useState<string | null>(null);
+
+  // Moderators see the reports and their counter (MODERATE_MEMBERS, which ADMINISTRATOR and the
+  // owner include). Without it the hook asks for nothing and nothing is drawn. Up here because a
+  // hook cannot go after the early return.
+  const canModerate = hasPermission(server?.my_permissions ?? NONE, MODERATE_MEMBERS);
+  const canViewAuditLog = hasPermission(server?.my_permissions ?? NONE, VIEW_AUDIT_LOG);
+  const reportSummary = useReportSummary({ source: reportSource, serverId, enabled: canModerate });
+  useLiveRefresh({ resources: ['reports'], serverId, refresh: reportSummary.reload });
   const scrollRef = useRef<ScrollView>(null);
   const membersY = useRef(0);
 
@@ -168,12 +224,23 @@ export default function ServerScreen() {
   const canManageChannels = hasPermission(permissions, MANAGE_CHANNELS);
   const canManageRoles = hasPermission(permissions, MANAGE_ROLES);
 
-const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+  const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+  const canModerateMembers = hasPermission(permissions, MODERATE_MEMBERS);
 
     const pending = transfer.view.kind === 'pending';
-    const renderMemberActions = isOwner
-      ? (member: ServerMember) =>
-          member.user_id === user?.id ? null : (
+    // Anyone can report another member; only the owner transfers the server.
+    const renderMemberActions = (member: ServerMember) =>
+      member.user_id === user?.id ? null : (
+        <>
+          <TouchableOpacity
+            onPress={() => setReportingUser(member.user_id)}
+            accessibilityLabel={REPORT_TEXTS.action}
+            className="pl-3 justify-center"
+            style={{ minHeight: 44, minWidth: 44, alignItems: 'center' }}
+          >
+            <Text className="text-[#faa61a] text-base">⚑</Text>
+          </TouchableOpacity>
+          {isOwner && (
             <TouchableOpacity
               onPress={() => setProposingTo(member.user_id)}
               disabled={pending}
@@ -184,8 +251,9 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             >
               <Text className="text-[#7289da] text-xs">Transferir ›</Text>
             </TouchableOpacity>
-          )
-      : undefined;
+          )}
+        </>
+      );
 
     return (
       <SafeAreaView className="flex-1 bg-[#23272a]" edges={['bottom']}>
@@ -228,6 +296,12 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           }}
           onRolesReloaded={replaceRoles}
           onServerGone={() => router.back()}
+          onRolesReordered={reordered => {
+            replaceRoles(reordered);
+            // The roles of every member come ordered by position, and with them who is above
+            // whom.
+            reloadMembers();
+          }}
         />
         <View onLayout={event => (membersY.current = event.nativeEvent.layout.y)}>
           <OutgoingTransferNotice
@@ -239,11 +313,13 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           <MembersSection
             serverId={server.id}
             members={members}
+            presence={presence}
             roles={roles}
             ownerId={server.owner_id}
             canManage={canManageRoles}
             canKick={hasPermission(permissions, KICK_MEMBERS)}
             canBan={canBan}
+            canModerate={hasPermission(permissions, MODERATE_MEMBERS)}
             onRolesChange={setMemberRoles}
             onMemberKicked={removeMember}
             onMemberBanned={userId => {
@@ -251,13 +327,33 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
               // Without this the new ban would only show up with the next poll.
               reloadBans();
             }}
+            onMuteChanged={reloadMembers}
             renderMemberActions={renderMemberActions}
             onStale={() => {
               reloadRoles();
               reloadMembers();
             }}
+            actor={roleDeletionActor}
           />
         </View>
+        {/* The title is drawn here and not by any of its rows: they depend on different bits, and
+            whoever may see only one of them still sees the section. */}
+        {(canModerate || canViewAuditLog) && (
+          <View>
+            <SectionHeader title={REPORT_TEXTS.sectionTitle} canManage={false} onAdd={() => {}} />
+            {canModerate && (
+              <ReportsSection
+                pendingGroups={reportSummary.pendingGroups}
+                onOpen={() => router.push({ pathname: '/server/[serverId]/reports', params: { serverId: server.id } })}
+              />
+            )}
+            {canViewAuditLog && (
+              <AuditLogRow
+                onOpen={() => router.push({ pathname: '/server/[serverId]/audit-log', params: { serverId: server.id } })}
+              />
+            )}
+          </View>
+        )}
         {/* Not part of the spinner above: the bans only start loading once the server says
             the caller has the bit, and showing the spinner a second time would blink the
             screen. The section waits on its own instead. */}
@@ -269,7 +365,9 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             onBanRevoked={removeBan}
           />
         )}
-        <InvitationsSection serverId={server.id} canManage={isOwner} />
+        <InvitationsSection serverId={server.id} canManage={hasPermission(permissions, CREATE_INVITE)} />
+        {/* Any member chooses how the server notifies them (SCRUM-77, SCRUM-78). */}
+        <ServerNotificationButton serverId={server.id} serverName={server.name} />
         {/* The owner who is the only member has nobody to transfer the server to, so "Abandonar"
             would be a dead end (CA2 of "Abandonar servidor": transfer or delete first). */}
         {(!isOwner || members.length > 1) && (
@@ -281,12 +379,38 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             onTransferRequested={() => scrollRef.current?.scrollTo({ y: membersY.current, animated: true })}
           />
         )}
-          {canManageServer && (
+          {(canModerateMembers || canManageServer) && (
+            <View className="mt-2 flex-row gap-3">
+              {canModerateMembers && (
+                <TouchableOpacity
+                  onPress={() => setShowBannedWords(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Administrar palabras baneadas"
+                  className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+                >
+                  <Text className="text-[#7289da] font-bold">🚫 Palabras baneadas</Text>
+                </TouchableOpacity>
+              )}
+              {canManageServer && (
+                <TouchableOpacity
+                  onPress={() => setShowSettings(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Configuración del servidor"
+                  className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+                >
+                  <Text className="text-[#7289da] font-bold">⚙ Configuración</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+          {isOwner && (
             <TouchableOpacity
-              onPress={() => setShowSettings(true)}
-              className="bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da] mt-2"
+              onPress={() => setShowDeleteServer(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Eliminar servidor"
+              className="mt-2 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#ed4245]"
             >
-              <Text className="text-[#7289da] font-bold">⚙ Configuración del servidor</Text>
+              <Text className="text-[#ed4245] font-bold">🗑 Eliminar servidor</Text>
             </TouchableOpacity>
           )}
         </ScrollView>
@@ -297,12 +421,34 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
           />
         )}
+        {reportingUser && (
+          <UserReportSheet
+            serverId={server.id}
+            userId={reportingUser}
+            serverName={server.name}
+            onClose={() => setReportingUser(null)}
+            onAccessLost={reloadServer}
+          />
+        )}
+        {showBannedWords && canModerateMembers && (
+          <BannedWordsModal
+            serverId={server.id}
+            onClose={() => setShowBannedWords(false)}
+          />
+        )}
         {proposingTo && (
           <ProposeDialog
             toUserId={proposingTo}
             serverName={server.name}
             transfer={transfer}
             onClose={() => setProposingTo(null)}
+          />
+        )}
+        {showDeleteServer && (
+          <DeleteServerModal
+            serverId={server.id}
+            serverName={server.name}
+            onClose={() => setShowDeleteServer(false)}
           />
         )}
     </SafeAreaView>

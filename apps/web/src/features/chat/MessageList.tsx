@@ -1,8 +1,18 @@
 import { useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { Hash } from 'lucide-react';
 import type { User } from '@discordia/api';
-import type { ChatMessage, PendingMessage } from '@discordia/core';
-import { authorView, deleteErrorText, ERROR_TEXTS, isRetryable, usePublicProfiles } from '@discordia/core';
+import type { ChatMessage, MentionDirectory, PendingMessage } from '@discordia/core';
+import {
+    authorView,
+    deleteErrorText,
+    EMPTY_MENTION_DIRECTORY,
+    ERROR_TEXTS,
+    isRetryable,
+    mentionsMe,
+    reactionErrorText,
+    reactionSummary,
+    usePublicProfiles,
+} from '@discordia/core';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { useProfileViewer } from '@/shared/profile/ProfileViewerContext';
 import { MessageItem } from './MessageItem';
@@ -33,6 +43,16 @@ interface MessageListProps {
     canManageMessages: boolean;
     /** Rejects with the HTTP error if the server refuses. */
     onDelete: (messageId: string) => Promise<void>;
+    /** ADD_REACTIONS: the user may add reactions. Taking back their own never needs it (SCRUM-49). */
+    canAddReactions: boolean;
+    /** Adds (`reacted: true`) or takes back a reaction. Rejects with the HTTP error if the server refuses. */
+    onReact: (messageId: string, emoji: string, reacted: boolean) => Promise<void>;
+    /** Opens the report dialog for someone else's message. Without it, no message offers "Reportar". */
+    onReportMessage?: (message: ChatMessage) => void;
+    /** Names for the marks, the user's roles and who can be suggested while editing (SCRUM-47). */
+    mentionDirectory?: MentionDirectory;
+    /** MENTION_EVERYONE, for the suggestions while editing. */
+    canMentionEveryone?: boolean;
 }
 
 const STICK_TO_BOTTOM_PX = 100;
@@ -60,6 +80,11 @@ export const MessageList = ({
     onEdit,
     canManageMessages,
     onDelete,
+    canAddReactions,
+    onReact,
+    onReportMessage,
+    mentionDirectory = EMPTY_MENTION_DIRECTORY,
+    canMentionEveryone = false,
 }: MessageListProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const nearBottomRef = useRef(true);
@@ -89,6 +114,16 @@ export const MessageList = ({
             await onDelete(messageId);
         } catch (err) {
             setDeleteError({ messageId, text: deleteErrorText(err) });
+        }
+    };
+
+    const [reactionError, setReactionError] = useState<{ messageId: string; text: string } | null>(null);
+    const react = async (messageId: string, emoji: string, reacted: boolean) => {
+        setReactionError(null);
+        try {
+            await onReact(messageId, emoji, reacted);
+        } catch (err) {
+            setReactionError({ messageId, text: reactionErrorText(err) });
         }
     };
 
@@ -199,6 +234,7 @@ export const MessageList = ({
                                 content={message.content}
                                 createdAt={message.createdAt}
                                 editedAt={message.editedAt}
+                                attachments={message.attachments}
                                 canEdit={canEdit}
                                 editing={canEdit && editingId === message.messageId}
                                 maxLength={maxLength}
@@ -211,7 +247,22 @@ export const MessageList = ({
                                 canDelete={canDelete(message)}
                                 onRequestDelete={() => setPendingDelete(message)}
                                 deleteError={deleteError?.messageId === message.messageId ? deleteError.text : null}
+                                reactions={reactionSummary(message.reactions, currentUser?.id)}
+                                canAddReactions={canAddReactions}
+                                onReact={(emoji, reacted) => void react(message.messageId, emoji, reacted)}
+                                reactionError={reactionError?.messageId === message.messageId ? reactionError.text : null}
+                                onReport={
+                                    onReportMessage && currentUser !== null && !isOwn(message)
+                                        ? () => onReportMessage(message)
+                                        : undefined
+                                }
                                 onSelectAuthor={() => openProfile(message.authorId)}
+                                mentions={message.mentions}
+                                mentionDirectory={mentionDirectory}
+                                canMentionEveryone={canMentionEveryone}
+                                highlighted={
+                                    currentUser !== null && mentionsMe(message, currentUser.id, mentionDirectory.myRoleIds)
+                                }
                             />
                         );
                     })}
@@ -222,6 +273,7 @@ export const MessageList = ({
                             authorName={currentUser?.name || 'Vos'}
                             authorAvatarUrl={currentUser?.avatarUrl ?? null}
                             content={message.content}
+                            attachments={message.attachments}
                             sending={message.status === 'sending'}
                             failed={message.status === 'failed'}
                             errorText={message.errorCode && ERROR_TEXTS[message.errorCode]}
@@ -229,6 +281,7 @@ export const MessageList = ({
                             onRetry={isRetryable(message.errorCode) ? () => onRetry(message.clientMessageId) : undefined}
                             retryDisabled={!canRetry}
                             onDiscard={() => onDiscard(message.clientMessageId)}
+                            mentionDirectory={mentionDirectory}
                         />
                     ))}
                 </>

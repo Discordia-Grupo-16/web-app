@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PublicProfilesProvider, type ChatMessage, type PublicProfileSource } from '@discordia/core';
+import { PublicProfilesProvider, type ChatMessage, type PendingMessage, type PublicProfileSource } from '@discordia/core';
 import type { PublicUser, User } from '@discordia/api';
 import { ProfileViewerContext } from '@/shared/profile/ProfileViewerContext';
 import { MessageList } from './MessageList';
@@ -29,6 +29,8 @@ const renderList = (
         onEdit?: (messageId: string, content: string) => Promise<void>;
         canManageMessages?: boolean;
         onDelete?: (messageId: string) => Promise<void>;
+        onReportMessage?: (message: ChatMessage) => void;
+        pending?: PendingMessage[];
     } = {},
 ) => {
     const openProfile = vi.fn();
@@ -45,7 +47,7 @@ const renderList = (
                     channelName="general"
                     topic={null}
                     messages={messages}
-                    pending={[]}
+                    pending={overrides.pending ?? []}
                     currentUser={me}
                     canRetry
                     onRetry={vi.fn()}
@@ -63,6 +65,9 @@ const renderList = (
                     onEdit={overrides.onEdit ?? vi.fn(async () => {})}
                     canManageMessages={overrides.canManageMessages ?? false}
                     onDelete={overrides.onDelete ?? vi.fn(async () => {})}
+                    canAddReactions={false}
+                    onReact={vi.fn(async () => {})}
+                    onReportMessage={overrides.onReportMessage}
                 />
             </ProfileViewerContext.Provider>
         </PublicProfilesProvider>,
@@ -136,6 +141,21 @@ describe('MessageList authors', () => {
 });
 
 describe('MessageList loading and error states', () => {
+    it('shows why a banned-word message failed without offering a retry', () => {
+        renderList([], {}, undefined, {
+            pending: [{
+                clientMessageId: 'pending-1',
+                channelId: 'c1',
+                content: 'palabra prohibida',
+                status: 'failed',
+                errorCode: 'BANNED_WORD',
+            }],
+        });
+
+        expect(screen.getByText('Tu mensaje contiene una palabra prohibida en este servidor.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
     it('shows a spinner while history is loading', () => {
         renderList([], {}, undefined, { historyLoaded: false });
         expect(document.querySelector('.animate-spin')).toBeInTheDocument();
@@ -206,6 +226,8 @@ describe('MessageList scroll behavior', () => {
                     onEdit={vi.fn(async () => {})}
                     canManageMessages={false}
                     onDelete={vi.fn(async () => {})}
+                    canAddReactions={false}
+                    onReact={vi.fn(async () => {})}
                 />
             </ProfileViewerContext.Provider>
         </PublicProfilesProvider>
@@ -296,6 +318,8 @@ describe('MessageList editing', () => {
                     onEdit={onEdit}
                     canManageMessages={false}
                     onDelete={vi.fn(async () => {})}
+                    canAddReactions={false}
+                    onReact={vi.fn(async () => {})}
                 />
             </ProfileViewerContext.Provider>
         </PublicProfilesProvider>
@@ -478,6 +502,8 @@ describe('MessageList deleting', () => {
                     onEdit={vi.fn(async () => {})}
                     canManageMessages={canManageMessages}
                     onDelete={onDelete}
+                    canAddReactions={false}
+                    onReact={vi.fn(async () => {})}
                 />
             </ProfileViewerContext.Provider>
         </PublicProfilesProvider>
@@ -577,5 +603,25 @@ describe('MessageList deleting', () => {
         rerender(tree(messages, true, onDelete));
         expect(screen.queryByText(/Va a dejar de verse para todos/)).not.toBeInTheDocument();
         expect(onDelete).not.toHaveBeenCalled();
+    });
+});
+
+describe('MessageList reports', () => {
+    it('offers "Reportar" only on messages of others, and hands the message over', async () => {
+        const onReportMessage = vi.fn();
+        const theirs = message('m1', 'milton');
+        renderList([theirs, message('m2', 'me')], { milton }, undefined, { onReportMessage });
+
+        const buttons = screen.getAllByRole('button', { name: 'Reportar mensaje' });
+        expect(buttons).toHaveLength(1);
+        await userEvent.setup().click(buttons[0]);
+
+        expect(onReportMessage).toHaveBeenCalledWith(theirs);
+    });
+
+    it('offers nothing without the action', () => {
+        renderList([message('m1', 'milton')], { milton });
+
+        expect(screen.queryByRole('button', { name: 'Reportar mensaje' })).not.toBeInTheDocument();
     });
 });

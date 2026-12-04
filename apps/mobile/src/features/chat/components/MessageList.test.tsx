@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { PublicProfilesProvider, type ChatMessage, type PublicProfileSource } from '@discordia/core';
+import { PublicProfilesProvider, type ChatMessage, type PendingMessage, type PublicProfileSource } from '@discordia/core';
 import type { PublicUser, User } from '@discordia/api';
 import { MessageList } from './MessageList';
 
@@ -30,6 +30,8 @@ const renderList = async (
     onStartEdit?: (messageId: string) => void;
     canManageMessages?: boolean;
     onDelete?: (messageId: string) => Promise<void>;
+    onReportMessage?: (message: ChatMessage) => void;
+    pending?: PendingMessage[];
   } = {},
 ) => {
   const source: PublicProfileSource = {
@@ -43,7 +45,7 @@ const renderList = async (
       <MessageList
         channelName="general"
         messages={messages}
-        pending={[]}
+        pending={edit.pending ?? []}
         currentUser={me}
         canRetry
         onRetry={jest.fn()}
@@ -60,6 +62,9 @@ const renderList = async (
         onStartEdit={edit.onStartEdit ?? jest.fn()}
         canManageMessages={edit.canManageMessages ?? false}
         onDelete={edit.onDelete ?? jest.fn(async () => {})}
+        canAddReactions={false}
+        onReact={jest.fn(async () => {})}
+        onReportMessage={edit.onReportMessage}
       />
     </PublicProfilesProvider>,
   );
@@ -129,6 +134,23 @@ describe('MessageList authors', () => {
 
     expect(mockPush).toHaveBeenCalledTimes(2);
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/user/[userId]', params: { userId: 'milton' } });
+  });
+});
+
+describe('MessageList failed messages', () => {
+  it('shows why a banned-word message failed without offering a retry', async () => {
+    await renderList([], {}, undefined, {
+      pending: [{
+        clientMessageId: 'pending-1',
+        channelId: 'c1',
+        content: 'palabra prohibida',
+        status: 'failed',
+        errorCode: 'BANNED_WORD',
+      }],
+    });
+
+    expect(screen.getByText('Tu mensaje contiene una palabra prohibida en este servidor.')).toBeOnTheScreen();
+    expect(screen.queryByText('Reintentar')).toBeNull();
   });
 });
 
@@ -217,6 +239,8 @@ describe('MessageList deleting', () => {
         onStartEdit={jest.fn()}
         canManageMessages={canManageMessages}
         onDelete={onDelete}
+        canAddReactions={false}
+        onReact={jest.fn(async () => {})}
       />
     </PublicProfilesProvider>
   );
@@ -297,5 +321,50 @@ describe('MessageList deleting', () => {
     await rerender(tree(false, onDelete));
     await user.longPress(screen.getByText('texto theirs'));
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('MessageList reports', () => {
+  beforeEach(() => jest.restoreAllMocks());
+
+  const alertSpy = () => jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const lastButtons = (spy: jest.SpyInstance) =>
+    spy.mock.calls[spy.mock.calls.length - 1][2] as { text: string; onPress?: () => void }[];
+
+  it('offers "Reportar" on someone else\'s message and hands the message over', async () => {
+    const spy = alertSpy();
+    const onReportMessage = jest.fn();
+    const theirs = message('theirs', 'milton');
+    const { user } = await renderList([theirs], { milton }, undefined, { onReportMessage });
+
+    await user.longPress(await screen.findByText('texto theirs'));
+
+    expect(lastButtons(spy).map((b) => b.text)).toEqual(['Reportar', 'Cancelar']);
+    lastButtons(spy).find((b) => b.text === 'Reportar')?.onPress?.();
+    expect(onReportMessage).toHaveBeenCalledWith(theirs);
+  });
+
+  it('never offers "Reportar" on an own message, so the menu keeps three buttons at most', async () => {
+    const spy = alertSpy();
+    const { user } = await renderList([message('mine', 'me')], {}, undefined, {
+      canManageMessages: true,
+      onReportMessage: jest.fn(),
+    });
+
+    await user.longPress(await screen.findByText('texto mine'));
+
+    expect(lastButtons(spy).map((b) => b.text)).toEqual(['Editar', 'Eliminar', 'Cancelar']);
+  });
+
+  it('a moderator gets "Eliminar" and "Reportar" on someone else\'s message', async () => {
+    const spy = alertSpy();
+    const { user } = await renderList([message('theirs', 'milton')], { milton }, undefined, {
+      canManageMessages: true,
+      onReportMessage: jest.fn(),
+    });
+
+    await user.longPress(await screen.findByText('texto theirs'));
+
+    expect(lastButtons(spy).map((b) => b.text)).toEqual(['Eliminar', 'Reportar', 'Cancelar']);
   });
 });
