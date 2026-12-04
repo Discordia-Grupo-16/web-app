@@ -39,7 +39,12 @@ vi.mock('@/shared/api', () => ({
     serversService: { getServer: vi.fn(), updateServer: vi.fn() },
     bannedWordsService: { list: vi.fn(), ban: vi.fn(), unban: vi.fn() },
     presenceService: { getServerPresence: vi.fn(async () => []) },
-    rolesService: { listRoles: vi.fn(), deleteRole: vi.fn() },
+    rolesService: {
+        listRoles: vi.fn(),
+        deleteRole: vi.fn(),
+        listRolesVersioned: vi.fn(),
+        reorderRoles: vi.fn(),
+    },
     membersService: {
         listMembers: vi.fn(),
         banMember: vi.fn(),
@@ -501,4 +506,3 @@ describe('ServerPanel: reordenar roles', () => {
         await waitFor(() => expect(vi.mocked(membersService.listMembers).mock.calls.length).toBeGreaterThan(readsOfMembers));
     });
 });
-
