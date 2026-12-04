@@ -15,7 +15,10 @@ const role = (id: string, name: string, is_default = false): Role => ({
     created_at: '2026-10-01T00:00:00Z',
 });
 
-const renderGroup = (roles: Role[], { canManage = true, canDelete = false } = {}) =>
+const renderGroup = (
+    roles: Role[],
+    { canManage = true, canDelete = false, canEdit = canManage }: { canManage?: boolean; canDelete?: boolean; canEdit?: boolean } = {},
+) =>
     render(
         <RolesGroup
             roles={roles}
@@ -25,6 +28,9 @@ const renderGroup = (roles: Role[], { canManage = true, canDelete = false } = {}
             onViewMembers={vi.fn()}
             canDelete={() => canDelete}
             onDelete={vi.fn()}
+            canReorder={false}
+            onReorder={vi.fn()}
+            canEdit={() => canEdit}
         />,
     );
 

@@ -130,6 +130,17 @@ actualiza un paquete con código nativo, se tocan plugins o permisos en `app.jso
 versión de Expo. Si después de un `git pull` solo cambió código de `src/`, alcanza con
 `npm run dev:mobile`.
 
+Si cambió `app.json` (plugins o permisos), antes hay que regenerar la carpeta `android/`:
+`npm run android` reutiliza la que ya existe y no toma el cambio. Por ejemplo, un permiso nuevo
+queda afuera y el celular lo da por bloqueado sin mostrar el diálogo. La carpeta está en
+`.gitignore` y se genera entera desde `app.json`, así que se puede borrar sin perder nada:
+
+```bash
+cd apps/mobile
+npx expo prebuild --platform android --clean
+npm run android
+```
+
 #### Voz con el stack local
 Para que el celular se conecte al LiveKit local, el `.env` de `chat-and-real-time` tiene que tener:
 
@@ -170,6 +181,19 @@ Google devuelve el control a la app por `com.discordia.mobile:/oauthredirect`. P
 `com.discordia.mobile` entre los `scheme` (también es un cambio nativo), y el client ID de Android necesita
 **Enable custom URI scheme** activado en sus opciones avanzadas de Google Cloud.
 `src/app/+native-intent.ts` evita que `expo-router` trate ese enlace como una pantalla.
+
+#### Estado de actividad
+
+La app avisa que el usuario quedó ausente a los 5 minutos sin tocar la pantalla. Para probarlo sin esperar,
+poné en `apps/mobile/.env`:
+
+```
+EXPO_PUBLIC_PRESENCE_IDLE_MINUTES=1
+```
+
+Al pasar a segundo plano la app cierra el socket, y un socket cerrado ya figura como desconectado: por eso no
+se manda "ausente" en ese caso. El estado manual ("No molestar", "Invisible") se elige en el perfil; `chat` no
+tiene un endpoint para leerlo de vuelta, así que el teléfono recuerda lo último que eligió.
 
 Hay dos APKs, para dos usos distintos:
 
@@ -219,6 +243,15 @@ VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com
 
 El origen `http://localhost:5173` tiene que estar entre los orígenes autorizados de ese client ID, y el mismo
 ID tiene que estar en `GOOGLE_CLIENT_IDS` de `identity`.
+
+### Estado de actividad
+
+La web avisa que el usuario quedó ausente a los 5 minutos sin interacción. Para probarlo sin esperar,
+poné en `apps/web/.env.local`:
+
+```
+VITE_PRESENCE_IDLE_MINUTES=1
+```
 
 ### Token de desarrollo
 
@@ -276,8 +309,8 @@ Los packages se parten por capa:
 | Package | Qué tiene | Depende de |
 | --- | --- | --- |
 | `@discordia/api` | TypeScript puro, sin React: cliente HTTP con refresh de sesión, endpoints y tipos por recurso (`auth/`, `users/`, `servers/`, `channels/`, `roles/`, `invitations/`, `ownership/`, `voice/`), cliente WebSocket y protocolo (`realtime/`) | `axios` |
-| `@discordia/core` | Lógica React compartida: sesión (`AuthProvider`, `useAuth`), validaciones de formularios, el chat (`chatStore`, `useRealtimeController`, `useChannelMessages`, textos de error) la voz (`useVoiceController`, la lista de la llamada y sus textos) y la transferencia de propiedad (`ownership/`: los hooks del owner y del destinatario, el clasificador de errores y sus textos) | `@discordia/api`, `react` |
-| `@discordia/ui` | Componentes con variante web y `.native` (marca, íconos) | `react` |
+| `@discordia/core` | Lógica React compartida: sesión (`AuthProvider`, `useAuth`), validaciones de formularios, el chat (`chatStore`, `useRealtimeController`, `useChannelMessages`, textos de error) la voz (`useVoiceController`, la lista de la llamada y sus textos) la transferencia de propiedad (`ownership/`: los hooks del owner y del destinatario, el clasificador de errores y sus textos) y los roles (`roles/`: la jerarquía, eliminar y reordenar roles, el color de cada rol, sus clasificadores de errores y textos) | `@discordia/api`, `react` |
+| `@discordia/ui` | Componentes con variante web y `.native` (marca, íconos: ojo, salir, y el escudo y el candado de los roles) | `react` |
 
 Cada package expone solo lo de su `src/index.ts` y tiene su propio typecheck (`npm run build`
 dentro del package), con `strict` y **sin los tipos del DOM** en `api` y `core`: como también corren

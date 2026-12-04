@@ -2,7 +2,17 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PERMISSION_COPY, PublicProfilesProvider, formatMutedUntil, type PublicProfileSource } from '@discordia/core';
+import {
+    BAN_MEMBERS,
+    KICK_MEMBERS,
+    MANAGE_ROLES,
+    PERMISSION_COPY,
+    PublicProfilesProvider,
+    formatMutedUntil,
+    type PresenceMap,
+    type HierarchyActor,
+    type PublicProfileSource,
+} from '@discordia/core';
 import type { PublicProfiles, Role, ServerMember } from '@discordia/api';
 import { membersService, rolesService } from '@/shared/api';
 import { ProfileViewerContext } from '@/shared/profile/ProfileViewerContext';
@@ -30,6 +40,10 @@ const role = (id: string, name: string, position: number): Role => ({
 
 const MODERADOR = role('r1', 'Moderador', 1);
 const ADMIN = role('r2', 'Admin', 5);
+const TOP = role('r9', 'Fundador', 9);
+
+// Who looks at the list: by default above every role of the tests, with the three permissions.
+const BOSS: HierarchyActor = { isOwner: false, permissions: MANAGE_ROLES | KICK_MEMBERS | BAN_MEMBERS, roles: [TOP] };
 
 const member = (userId: string, roles: Role[] = []): ServerMember => ({
     user_id: userId,
@@ -54,6 +68,9 @@ interface Options {
     canBan?: boolean;
     canModerate?: boolean;
     renderMemberActions?: (member: ServerMember) => ReactNode;
+    presence?: PresenceMap | null;
+    people?: PublicProfiles;
+    actor?: HierarchyActor;
 }
 
 const renderSection = ({
@@ -64,6 +81,9 @@ const renderSection = ({
     canBan = false,
     canModerate = false,
     renderMemberActions,
+    presence,
+    people = profiles,
+    actor = BOSS,
 }: Options = {}) => {
     const onRolesChange = vi.fn();
     const onMemberKicked = vi.fn();
@@ -72,7 +92,7 @@ const renderSection = ({
     const onStale = vi.fn();
     const openProfile = vi.fn();
     const source: PublicProfileSource = {
-        getPublicProfiles: async () => profiles,
+        getPublicProfiles: async () => people,
         peekPublicProfile: () => undefined,
     };
     render(
@@ -81,6 +101,7 @@ const renderSection = ({
                 <MembersSection
                     serverId="srv"
                     members={members}
+                    presence={presence}
                     roles={roles}
                     ownerId="owner"
                     canManage={canManage}
@@ -93,6 +114,7 @@ const renderSection = ({
                     onMuteChanged={onMuteChanged}
                     renderMemberActions={renderMemberActions}
                     onStale={onStale}
+                    actor={actor}
                 />
             </ProfileViewerContext.Provider>
         </PublicProfilesProvider>,
@@ -387,6 +409,57 @@ describe('MembersSection', () => {
     });
 });
 
+describe('MembersSection photo and status', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    const withPhoto: PublicProfiles = new Map([
+        ['milton', { id: 'milton', name: 'Milton', avatarUrl: 'https://img.test/milton.png', bio: null }],
+    ]);
+
+    it('shows the photo of the member (SCRUM-157, CA1)', async () => {
+        renderSection({ people: withPhoto });
+        await screen.findByText('Milton');
+
+        // Decorative: the name is right next to it.
+        expect(screen.getByRole('presentation')).toHaveAttribute('src', 'https://img.test/milton.png');
+    });
+
+    it('shows the initial of whoever has no photo', async () => {
+        renderSection();
+        await screen.findByText('Milton');
+
+        expect(screen.getByText('M')).toBeInTheDocument();
+        expect(screen.queryByRole('presentation')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['online', 'En línea'],
+        ['idle', 'Ausente'],
+        ['dnd', 'No molestar'],
+    ] as const)('marks a member that is %s as "%s"', async (status, label) => {
+        renderSection({ presence: new Map([['milton', status]]) });
+        await screen.findByText('Milton');
+
+        expect(screen.getByRole('img', { name: label })).toBeInTheDocument();
+    });
+
+    it('marks as disconnected whoever is not in the presence map', async () => {
+        renderSection({ presence: new Map() });
+        await screen.findByText('Milton');
+
+        expect(screen.getByRole('img', { name: 'Desconectado' })).toBeInTheDocument();
+    });
+
+    it('draws no status while it is not known', async () => {
+        renderSection({ presence: null });
+        await screen.findByText('Milton');
+
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+});
+
 describe('MembersSection with a deleted role', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -418,6 +491,78 @@ describe('MembersSection with a deleted role', () => {
 
         await screen.findByRole('alert');
         expect(onStale).not.toHaveBeenCalled();
+    });
+
+    describe('according to the hierarchy', () => {
+        it('offers to kick someone below, and not the other way around', async () => {
+            renderSection({
+                members: [member('milton', [MODERADOR])],
+                canKick: true,
+                actor: { ...BOSS, roles: [ADMIN] },
+            });
+            expect(await screen.findByTitle('Expulsar a Milton')).toBeInTheDocument();
+        });
+
+        it('offers nothing on someone above', async () => {
+            renderSection({
+                members: [member('milton', [ADMIN])],
+                canKick: true,
+                canBan: true,
+                canModerate: true,
+                actor: { ...BOSS, roles: [MODERADOR] },
+            });
+            await screen.findByText('Milton');
+
+            expect(screen.queryByTitle('Expulsar a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Banear a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Editar roles de Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Silenciar a Milton')).not.toBeInTheDocument();
+        });
+
+        it('offers nothing at the same height', async () => {
+            renderSection({
+                members: [member('milton', [MODERADOR])],
+                canKick: true,
+                canBan: true,
+                canModerate: true,
+                actor: { ...BOSS, roles: [MODERADOR] },
+            });
+            await screen.findByText('Milton');
+
+            expect(screen.queryByTitle('Expulsar a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Banear a Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Editar roles de Milton')).not.toBeInTheDocument();
+            expect(screen.queryByTitle('Silenciar a Milton')).not.toBeInTheDocument();
+        });
+
+        it('lets the owner act on everyone else', async () => {
+            renderSection({
+                members: [member('milton', [ADMIN])],
+                canKick: true,
+                canBan: true,
+                actor: { ...BOSS, isOwner: true, roles: [] },
+            });
+
+            expect(await screen.findByTitle('Expulsar a Milton')).toBeInTheDocument();
+            expect(screen.getByTitle('Banear a Milton')).toBeInTheDocument();
+            expect(screen.getByTitle('Editar roles de Milton')).toBeInTheDocument();
+        });
+
+        it('shows disabled the roles the editor cannot give, and does not call the API', async () => {
+            const { user } = renderSection({
+                members: [member('milton', [MODERADOR])],
+                actor: { ...BOSS, roles: [ADMIN] },
+            });
+            await screen.findByText('Milton');
+
+            await user.click(screen.getByTitle('Editar roles de Milton'));
+            const admin = screen.getByRole('checkbox', { name: 'Admin' });
+            await user.click(admin);
+
+            expect(admin).toBeDisabled();
+            expect(screen.getByRole('checkbox', { name: 'Moderador' })).toBeEnabled();
+            expect(rolesService.assignRole).not.toHaveBeenCalled();
+        });
     });
 
     describe('mutes (SCRUM-71)', () => {
@@ -555,3 +700,4 @@ describe('MembersSection with a deleted role', () => {
         });
     });
 });
+

@@ -1,8 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import { Ban, Crown, MicOff, Pencil, UserMinus } from 'lucide-react';
-import { PERMISSION_COPY, authorView, formatMutedUntil, useAuth, useMuteStatus, usePublicProfiles } from '@discordia/core';
+import {
+    PERMISSION_COPY,
+    authorView,
+    formatMutedUntil,
+    outranks,
+    useAuth,
+    useMuteStatus,
+    usePublicProfiles,
+    type PresenceMap,
+    type HierarchyActor,
+} from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
 import { useProfileViewer } from '@/shared/profile/ProfileViewerContext';
+import { MemberAvatar } from './MemberAvatar';
 import { BanMemberDialog } from './BanMemberDialog';
 import { KickMemberDialog } from './KickMemberDialog';
 import { MemberRolesModal } from './MemberRolesModal';
@@ -11,6 +22,8 @@ import { MuteMemberDialog } from './MuteMemberDialog';
 interface MembersSectionProps {
     serverId: string;
     members: ServerMember[];
+    /** Status of who is not offline (SCRUM-27). Null or absent: not known yet, no dot is drawn. */
+    presence?: PresenceMap | null;
     roles: Role[];
     ownerId: string | undefined;
     canManage: boolean;
@@ -27,6 +40,8 @@ interface MembersSectionProps {
     renderMemberActions?: (member: ServerMember) => ReactNode;
     /** A 404 when giving or taking a role: the lists are out of date (SCRUM-64). */
     onStale?: () => void;
+    /** Who looks at the list. Without it, no action that depends on the hierarchy is offered. */
+    actor: HierarchyActor;
 }
 
 // Both read the clock through useMuteStatus: nothing arrives when a mute ends (SCRUM-71), so the mark
@@ -69,6 +84,7 @@ const MuteButton = ({
 export const MembersSection = ({
     serverId,
     members,
+    presence,
     roles,
     ownerId,
     canManage,
@@ -81,6 +97,7 @@ export const MembersSection = ({
     onMuteChanged,
     renderMemberActions,
     onStale,
+    actor,
 }: MembersSectionProps) => {
     const { user } = useAuth();
     const { openProfile } = useProfileViewer();
@@ -92,7 +109,8 @@ export const MembersSection = ({
     // `community` only returns ids: the names are `identity`'s, resolved in one request.
     const profiles = usePublicProfiles(members.map(member => member.user_id));
 
-    const nameOf = (userId: string) => authorView(userId, user, profiles.get(userId)).name;
+    const viewOf = (userId: string) => authorView(userId, user, profiles.get(userId));
+    const nameOf = (userId: string) => viewOf(userId).name;
 
     const member = members.find(m => m.user_id === editing);
     const mutingMember = members.find(m => m.user_id === muting);
@@ -114,14 +132,16 @@ export const MembersSection = ({
                 // The highest role is the one that names the member in the list: it is the
                 // one the backend's hierarchy uses, and the list comes ordered by position.
                 const topRole = memberRoles.at(-1);
+                // Editing their roles, expelling, banning and muting need to be strictly above them in
+                // the hierarchy, like the backend asks. That leaves out the owner and oneself too.
+                const above = outranks(actor, { isOwner, isSelf: user_id === user?.id, roles: memberRoles });
 
-                // Neither the owner nor oneself is a valid target for kick, ban or mute. A row with
-                // no buttons at all does not draw the actions container.
-                const isOther = !isOwner && user_id !== user?.id;
-                const showRoles = canManage && !isOwner;
-                const showKick = canKick && isOther;
-                const showBan = canBan && isOther;
-                const showMute = canModerate && isOther;
+                // Every action needs `above`, so a row with no buttons at all does not draw the
+                // actions container.
+                const showRoles = canManage && above;
+                const showKick = canKick && above;
+                const showBan = canBan && above;
+                const showMute = canModerate && above;
                 const extraActions = renderMemberActions?.(rowMember);
                 const hasActions = showRoles || showKick || showBan || showMute || Boolean(extraActions);
 
@@ -141,6 +161,11 @@ export const MembersSection = ({
                         >
                             {/* First line: the name gives way (ellipsis) before the role does. */}
                             <span className="flex items-center gap-2 min-w-0">
+                                <MemberAvatar
+                                    name={nameOf(user_id)}
+                                    avatarUrl={viewOf(user_id).avatarUrl}
+                                    status={presence ? (presence.get(user_id) ?? 'offline') : null}
+                                />
                                 {isOwner && (
                                     <span title={PERMISSION_COPY.ownerMark} style={{ display: 'flex', flexShrink: 0 }}>
                                         <Crown size={13} style={{ color: '#faa61a' }} />
@@ -228,6 +253,7 @@ export const MembersSection = ({
                     member={member}
                     memberName={nameOf(member.user_id)}
                     roles={roles}
+                    actor={actor}
                     onClose={() => setEditing(null)}
                     onRolesChange={onRolesChange}
                     onStale={onStale}
