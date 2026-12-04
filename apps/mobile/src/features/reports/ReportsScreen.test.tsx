@@ -10,6 +10,11 @@ jest.mock('@discordia/core', () => ({
       ['marcos', { id: 'marcos', name: 'marcos', avatarUrl: null, bio: null }],
       ['juli', { id: 'juli', name: 'juli', avatarUrl: null, bio: null }],
     ]),
+  // Known names for the mentions; the real hook asks identity through a provider.
+  useMentionNames: () => ({
+    user: (id: string) => (id === '11111111-1111-4111-8111-111111111111' ? 'Ana' : undefined),
+    role: (id: string) => (id === '33333333-3333-4333-8333-333333333333' ? 'Moderador' : undefined),
+  }),
 }));
 
 const entry = (reportId: string, reason: string) => ({ reportId, reporterId: 'juli', reason, createdAt: '2026-12-01T12:00:00Z' });
@@ -53,6 +58,17 @@ describe('ReportsScreen', () => {
     expect(screen.getByText('Mensaje no encontrado')).toBeOnTheScreen();
     expect(screen.getByText('Insulta a todos')).toBeOnTheScreen();
     expect(screen.getByText('Armado a mano')).toBeOnTheScreen();
+  });
+
+  it('shows the mentions of the reported message by name, never as the raw mark', async () => {
+    const withMentions: ReportGroupView = {
+      ...messageGroup,
+      versions: [{ content: '<@11111111-1111-4111-8111-111111111111> holaaa <@&33333333-3333-4333-8333-333333333333>', editedAt: null, deletedAt: null, reports: [entry('r1', 'Spam')] }],
+    };
+    await renderScreen(reports({ groups: [withMentions] }));
+
+    expect(screen.getByText('@Ana holaaa @Moderador')).toBeOnTheScreen();
+    expect(screen.queryByText(/<@/)).toBeNull();
   });
 
   it('reviews a group without asking for confirmation', async () => {

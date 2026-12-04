@@ -1,10 +1,12 @@
 import { Text, TouchableOpacity, View } from 'react-native';
-import { REPORT_TEXTS, type ReportEntryView, type ReportGroupView } from '@discordia/core';
+import { REPORT_TEXTS, mentionsAsText, type MentionNames, type ReportEntryView, type ReportGroupView } from '@discordia/core';
 
 interface Props {
   group: ReportGroupView;
   /** Names, resolved by the screen from identity. */
   nameOf: (userId: string) => string;
+  /** Names for the mentions in the reported message, shown as @Name. */
+  mentionNames: MentionNames;
   /** The channel's name, or null when it no longer exists. */
   channelName: string | null;
   reviewing: boolean;
@@ -26,7 +28,7 @@ function Block({ label, children }: { label: string; children: React.ReactNode }
 }
 
 /** A pending group on the moderators' screen, with the same contents as on web. */
-export function ReportGroupCard({ group, nameOf, channelName, reviewing, reviewError, onReview }: Props) {
+export function ReportGroupCard({ group, nameOf, mentionNames, channelName, reviewing, reviewError, onReview }: Props) {
   const isMessage = group.type === 'message';
   const reportedId = isMessage ? group.authorId : group.userId;
   const entries: ReportEntryView[] = isMessage
@@ -57,7 +59,7 @@ export function ReportGroupCard({ group, nameOf, channelName, reviewing, reviewE
             key={version.editedAt ?? 'original'}
             label={`${index === 0 ? REPORT_TEXTS.originalVersion : REPORT_TEXTS.editedVersion} · ${REPORT_TEXTS.count(version.reports.length)}`}
           >
-            <Text className="text-[#dcddde] text-sm">{version.content}</Text>
+            <Text className="text-[#dcddde] text-sm">{mentionsAsText(version.content, mentionNames)}</Text>
             {version.deletedAt && <Text className="text-[#8e9297] text-xs mt-1">{REPORT_TEXTS.deletedVersion}</Text>}
           </Block>
         ))}

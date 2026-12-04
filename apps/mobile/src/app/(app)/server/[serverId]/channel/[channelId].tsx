@@ -22,6 +22,8 @@ interface Reporting {
 function MessageReportSheet({ reporting, onClose }: { reporting: Reporting; onClose: () => void }) {
   const { message, context } = reporting;
   const profile = usePublicProfiles([message.authorId]).get(message.authorId);
+  // For the role mentions in the reported message.
+  const { roles } = useRoles(message.serverId);
   return (
     <ReportSheet
       source={reportSource}
@@ -40,6 +42,7 @@ function MessageReportSheet({ reporting, onClose }: { reporting: Reporting; onCl
       newClientReportId={newClientId}
       onClose={onClose}
       onAccessLost={context.onAccessLost}
+      roles={roles}
     />
   );
 }

@@ -14,6 +14,11 @@ vi.mock('@discordia/core', async (importOriginal) => ({
             ['nico', { id: 'nico', name: 'nico_r', avatarUrl: null, bio: null }],
             ['gabo', { id: 'gabo', name: 'gabo', avatarUrl: null, bio: null }],
         ]),
+    // Known names for the mentions; the real hook asks identity through a provider.
+    useMentionNames: () => ({
+        user: (id: string) => (id === '11111111-1111-4111-8111-111111111111' ? 'Ana' : undefined),
+        role: (id: string) => (id === '33333333-3333-4333-8333-333333333333' ? 'Moderador' : undefined),
+    }),
 }));
 
 const entry = (reportId: string, reporterId: string, reason: string) => ({
@@ -92,6 +97,18 @@ describe('ReportsPage', () => {
         expect(within(message).getByText('nico_r')).toBeInTheDocument();
         expect(within(member).getByText('gabo')).toBeInTheDocument();
         expect(within(member).getByText('Pega links en todos los canales')).toBeInTheDocument();
+    });
+
+    it('shows the mentions of the reported message by name, never as the raw mark', () => {
+        const withMentions: ReportGroupView = {
+            ...messageGroup,
+            versions: [{ content: '<@11111111-1111-4111-8111-111111111111> holaaa <@&33333333-3333-4333-8333-333333333333>', editedAt: null, deletedAt: null, reports: [entry('r1', 'juli', 'Spam')] }],
+            uncaptured: [],
+        };
+        renderPage(reports({ groups: [withMentions] }));
+
+        expect(screen.getByText('@Ana holaaa @Moderador')).toBeInTheDocument();
+        expect(screen.queryByText(/<@/)).not.toBeInTheDocument();
     });
 
     it('an invalid copy reads "Mensaje no encontrado"', () => {

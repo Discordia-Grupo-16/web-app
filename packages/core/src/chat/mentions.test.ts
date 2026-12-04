@@ -5,10 +5,12 @@ import {
     encodeMentions,
     exceedsMentionLimits,
     insertMention,
+    markedIds,
     MAX_MENTIONED_ROLES,
     MAX_MENTIONED_USERS,
     MAX_MENTION_SUGGESTIONS,
     mentionQuery,
+    mentionsAsText,
     mentionsMe,
     mentionText,
     splitMentions,
@@ -315,5 +317,36 @@ describe('suggestMentions', () => {
 
     it('an empty query offers everyone it can', () => {
         expect(suggestMentions({ query: '', users, roles: [], canMentionEveryone: false })).toHaveLength(3);
+    });
+});
+
+describe('markedIds', () => {
+    it('lists the users and roles of the marks, once each and in lower case', () => {
+        const content = `<@${ANA.toUpperCase()}> y <@${ANA}>, <@&${MODS}> @everyone <@${BETO}>`;
+
+        expect(markedIds(content)).toEqual({ userIds: [ANA, BETO], roleIds: [MODS] });
+    });
+
+    it('ignores what is not a mark', () => {
+        expect(markedIds('<@no-es-un-id> @everyoneelse hola')).toEqual({ userIds: [], roleIds: [] });
+    });
+});
+
+describe('mentionsAsText', () => {
+    const names = {
+        user: (id: string) => (id === ANA ? 'Ana' : undefined),
+        role: (id: string) => (id === MODS ? 'Moderador' : undefined),
+    };
+
+    it('shows each mark as @Name, keeping the rest of the text', () => {
+        expect(mentionsAsText(`<@${ANA}> holaaa, <@&${MODS}> @everyone`, names)).toBe('@Ana holaaa, @Moderador @everyone');
+    });
+
+    it('never shows the raw id of someone it does not know', () => {
+        expect(mentionsAsText(`chau <@${BETO}>`, names)).toBe(`chau ${UNKNOWN_USER_MENTION}`);
+    });
+
+    it('leaves a text without marks as it is', () => {
+        expect(mentionsAsText('<b>sin marcas</b>', names)).toBe('<b>sin marcas</b>');
     });
 });
