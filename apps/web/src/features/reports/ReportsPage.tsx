@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
+import type { Role } from '@discordia/api';
 import {
     REPORT_TEXTS,
     authorView,
     reportListFailureText,
     useAuth,
+    useMentionNames,
     usePublicProfiles,
     type ReportGroups,
 } from '@discordia/core';
@@ -13,13 +15,15 @@ interface ReportsPageProps {
     reports: ReportGroups;
     /** The server's channels, to name the channel of each message. */
     channelNames: ReadonlyMap<string, string>;
+    /** The server's roles, to name the role mentions in the reported messages. */
+    roles?: readonly Pick<Role, 'id' | 'name'>[];
 }
 
 /**
  * The moderators' view of pending reports (Reportar mensaje o usuario). The data is core's
  * `useReportGroups`; the route owns it, so a notice reloads it.
  */
-export const ReportsPage = ({ reports, channelNames }: ReportsPageProps) => {
+export const ReportsPage = ({ reports, channelNames, roles }: ReportsPageProps) => {
     const { user } = useAuth();
     const { groups, loading, failure, hasMore, loadingMore, loadMore, reload, review, reviewing, reviewFailure } = reports;
 
@@ -41,6 +45,11 @@ export const ReportsPage = ({ reports, channelNames }: ReportsPageProps) => {
         [groups],
     );
     const profiles = usePublicProfiles(userIds);
+    const contents = useMemo(
+        () => groups.flatMap(group => (group.type === 'message' ? group.versions.map(version => version.content) : [])),
+        [groups],
+    );
+    const mentionNames = useMentionNames(contents, roles, user);
     const personOf = (userId: string): ReportPerson => authorView(userId, user, profiles.get(userId));
 
     return (
@@ -92,6 +101,7 @@ export const ReportsPage = ({ reports, channelNames }: ReportsPageProps) => {
                             key={group.key}
                             group={group}
                             personOf={personOf}
+                            mentionNames={mentionNames}
                             channelName={group.type === 'message' ? (channelNames.get(group.channelId) ?? null) : null}
                             reviewing={reviewing.has(group.key)}
                             reviewError={

@@ -16,12 +16,19 @@ vi.mock('@/shared/api', () => ({
         reviewReportGroup: vi.fn(),
         getReportSnapshots: vi.fn(async () => []),
     },
+    // The roles name the role mentions of the reported messages.
+    rolesService: { listRoles: vi.fn(async () => []) },
 }));
 vi.mock('@/features/servers', () => ({ useCurrentServer: vi.fn() }));
 vi.mock('@discordia/core', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@discordia/core')>()),
     useAuth: () => ({ user: { id: 'me', name: 'Yo', avatarUrl: null } }),
     usePublicProfiles: () => new Map(),
+    // Known names for the mentions; the real hook asks identity through a provider.
+    useMentionNames: () => ({
+        user: (id: string) => (id === '11111111-1111-4111-8111-111111111111' ? 'Ana' : undefined),
+        role: (id: string) => (id === '33333333-3333-4333-8333-333333333333' ? 'Moderador' : undefined),
+    }),
 }));
 
 const server = (myPermissions: number): Server => ({

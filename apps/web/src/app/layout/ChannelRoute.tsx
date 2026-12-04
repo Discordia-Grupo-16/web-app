@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Hash, Search, Volume2 } from 'lucide-react';
+import type { Role } from '@discordia/api';
 import {
     ADD_REACTIONS,
     MANAGE_MESSAGES,
@@ -29,12 +30,13 @@ import { useTabVisible } from '@/shared/hooks/useTabVisible';
 interface MessageReportDialogProps {
     message: ChatMessage;
     serverName: string;
+    roles: Role[];
     onClose: () => void;
     onAccessLost: () => void;
 }
 
 // Mounted only while reporting, so the author's profile is asked for only then.
-const MessageReportDialog = ({ message, serverName, onClose, onAccessLost }: MessageReportDialogProps) => {
+const MessageReportDialog = ({ message, serverName, roles, onClose, onAccessLost }: MessageReportDialogProps) => {
     const profile = usePublicProfiles([message.authorId]).get(message.authorId);
     return (
         <ReportDialog
@@ -54,6 +56,7 @@ const MessageReportDialog = ({ message, serverName, onClose, onAccessLost }: Mes
             newClientReportId={newClientId}
             onClose={onClose}
             onAccessLost={onAccessLost}
+            roles={roles}
         />
     );
 };
@@ -157,6 +160,7 @@ export const ChannelRoute = () => {
                 <MessageReportDialog
                     message={reporting}
                     serverName={server?.name ?? ''}
+                    roles={roles}
                     onClose={() => setReporting(null)}
                     onAccessLost={reloadServer}
                 />

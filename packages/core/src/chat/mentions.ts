@@ -249,6 +249,26 @@ export const mentionText = (segment: Exclude<MentionSegment, { kind: 'text' }>, 
     return segment.kind === 'user' ? UNKNOWN_USER_MENTION : UNKNOWN_ROLE_MENTION;
 };
 
+/** The users and roles the marks of `content` name, without repeats and in lower case. */
+export const markedIds = (content: string): { userIds: string[]; roleIds: string[] } => {
+    const userIds = new Set<string>();
+    const roleIds = new Set<string>();
+    for (const { mark } of findMarks(content)) {
+        if (mark.kind === 'user') userIds.add(mark.id);
+        else if (mark.kind === 'role') roleIds.add(mark.id);
+    }
+    return { userIds: [...userIds], roleIds: [...roleIds] };
+};
+
+/**
+ * A message's content as plain text, with each mark shown as `@Name` (never the raw id). For a
+ * message shown outside the chat, like a reported one: nothing stands out.
+ */
+export const mentionsAsText = (content: string, names: MentionNames): string =>
+    splitMentions(content)
+        .map((segment) => (segment.kind === 'text' ? segment.text : mentionText(segment, names)))
+        .join('');
+
 /** Someone or something that can be mentioned, with the name the suggestions show. */
 export interface MentionCandidate {
     id: string;

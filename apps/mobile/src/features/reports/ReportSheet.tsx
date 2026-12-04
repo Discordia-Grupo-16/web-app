@@ -1,8 +1,12 @@
+import { useMemo } from 'react';
 import { ActivityIndicator, Modal, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import type { Role } from '@discordia/api';
 import {
   REPORT_REASON_MAX,
   REPORT_TEXTS,
+  mentionsAsText,
   reportFailureText,
+  useMentionNames,
   useReportFlow,
   type ReportSource,
   type ReportTarget,
@@ -19,7 +23,11 @@ interface Props {
   onClose: () => void;
   /** A 403: the caller lost the server or the channel, the app reads the server again. */
   onAccessLost?: () => void;
+  /** The server's roles, to name the role mentions of a reported message. */
+  roles?: readonly Pick<Role, 'id' | 'name'>[];
 }
+
+const NO_CONTENTS: readonly string[] = [];
 
 const formatTime = (date: string): string =>
   new Date(date).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
@@ -29,8 +37,12 @@ const formatTime = (date: string): string =>
  * dialog. The steps, the texts and the states are core's, the same as on web. It uses no system
  * permission.
  */
-export function ReportSheet({ source, target, targetName, serverName, newClientReportId, onClose, onAccessLost }: Props) {
+export function ReportSheet({ source, target, targetName, serverName, newClientReportId, onClose, onAccessLost, roles }: Props) {
   const flow = useReportFlow({ source, target, newClientReportId, onAccessLost });
+  const content = target.type === 'message' ? target.content : null;
+  // The mentions as @Name, like in the chat, and never as the raw id.
+  const contents = useMemo(() => (content === null ? NO_CONTENTS : [content]), [content]);
+  const mentionNames = useMentionNames(contents, roles);
   const { state } = flow;
   const isMessage = target.type === 'message';
   const sending = state.step === 'sending';
@@ -91,7 +103,7 @@ export function ReportSheet({ source, target, targetName, serverName, newClientR
                   )}
                 </Text>
                 {target.type === 'message' && (
-                  <Text className="text-[#dcddde] text-sm mt-1">{target.content}</Text>
+                  <Text className="text-[#dcddde] text-sm mt-1">{mentionsAsText(target.content, mentionNames)}</Text>
                 )}
               </View>
 

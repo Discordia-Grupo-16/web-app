@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
+import type { Role } from '@discordia/api';
 import {
   REPORT_TEXTS,
   authorView,
   reportListFailureText,
   useAuth,
+  useMentionNames,
   usePublicProfiles,
   type ReportGroups,
 } from '@discordia/core';
@@ -14,10 +16,12 @@ interface Props {
   reports: ReportGroups;
   /** The server's channels, to name the channel of each message. */
   channelNames: ReadonlyMap<string, string>;
+  /** The server's roles, to name the role mentions in the reported messages. */
+  roles?: readonly Pick<Role, 'id' | 'name'>[];
 }
 
 /** The moderators' screen of pending reports. The data is core's `useReportGroups`, owned by the route. */
-export function ReportsScreen({ reports, channelNames }: Props) {
+export function ReportsScreen({ reports, channelNames, roles }: Props) {
   const { user } = useAuth();
   const { groups, loading, failure, hasMore, loadingMore, loadMore, reload, review, reviewing, reviewFailure } = reports;
 
@@ -39,6 +43,11 @@ export function ReportsScreen({ reports, channelNames }: Props) {
     [groups],
   );
   const profiles = usePublicProfiles(userIds);
+  const contents = useMemo(
+    () => groups.flatMap((group) => (group.type === 'message' ? group.versions.map((version) => version.content) : [])),
+    [groups],
+  );
+  const mentionNames = useMentionNames(contents, roles, user);
   const nameOf = (userId: string) => authorView(userId, user, profiles.get(userId)).name;
 
   if (failure === 'forbidden') {
@@ -83,6 +92,7 @@ export function ReportsScreen({ reports, channelNames }: Props) {
         <ReportGroupCard
           group={item}
           nameOf={nameOf}
+          mentionNames={mentionNames}
           channelName={item.type === 'message' ? (channelNames.get(item.channelId) ?? null) : null}
           reviewing={reviewing.has(item.key)}
           reviewError={

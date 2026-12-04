@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { REPORT_TEXTS, type ReportEntryView, type ReportGroupView } from '@discordia/core';
+import { REPORT_TEXTS, mentionsAsText, type MentionNames, type ReportEntryView, type ReportGroupView } from '@discordia/core';
 
 export interface ReportPerson {
     name: string;
@@ -10,6 +10,8 @@ interface ReportGroupCardProps {
     group: ReportGroupView;
     /** Names and photos, resolved by the page from identity. */
     personOf: (userId: string) => ReportPerson;
+    /** Names for the mentions in the reported message, shown as @Name. */
+    mentionNames: MentionNames;
     /** The channel's name, or null when it no longer exists. */
     channelName: string | null;
     reviewing: boolean;
@@ -48,7 +50,15 @@ const Block = ({ label, children }: { label: string; children: ReactNode }) => (
  * read when chat copied it, and every reason with who wrote it and when. Reviewing asks for no
  * confirmation.
  */
-export const ReportGroupCard = ({ group, personOf, channelName, reviewing, reviewError, onReview }: ReportGroupCardProps) => {
+export const ReportGroupCard = ({
+    group,
+    personOf,
+    mentionNames,
+    channelName,
+    reviewing,
+    reviewError,
+    onReview,
+}: ReportGroupCardProps) => {
     const isMessage = group.type === 'message';
     const reportedId = isMessage ? group.authorId : group.userId;
     const reported = reportedId ? personOf(reportedId) : null;
@@ -105,7 +115,7 @@ export const ReportGroupCard = ({ group, personOf, channelName, reviewing, revie
                         >
                             {/* Content comes from other users: always rendered as text, never as HTML. */}
                             <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
-                                {version.content}
+                                {mentionsAsText(version.content, mentionNames)}
                             </p>
                             {version.deletedAt && (
                                 <p className="text-xs mt-1" style={{ color: '#8e9297' }}>

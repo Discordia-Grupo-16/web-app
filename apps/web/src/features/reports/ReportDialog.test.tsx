@@ -4,6 +4,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReportSource, ReportTarget } from '@discordia/core';
 import { ReportDialog } from './ReportDialog';
 
+vi.mock('@discordia/core', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@discordia/core')>()),
+    // Known names for the mentions; the real hook asks identity through a provider.
+    useMentionNames: () => ({
+        user: (id: string) => (id === '11111111-1111-4111-8111-111111111111' ? 'Ana' : undefined),
+        role: (id: string) => (id === '33333333-3333-4333-8333-333333333333' ? 'Moderador' : undefined),
+    }),
+}));
+
 const message: ReportTarget = {
     type: 'message',
     serverId: 'srv',
@@ -66,6 +75,13 @@ describe('ReportDialog', () => {
         expect(screen.getByText('Los moderadores lo van a revisar.')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Listo' }));
         expect(onClose).toHaveBeenCalled();
+    });
+
+    it('shows the mentions of the message by name, never as the raw mark', async () => {
+        renderDialog(fakeSource(), { ...message, content: '<@11111111-1111-4111-8111-111111111111> holaaa <@&33333333-3333-4333-8333-333333333333>' });
+
+        expect(await screen.findByText('@Ana holaaa @Moderador')).toBeInTheDocument();
+        expect(screen.queryByText(/<@/)).not.toBeInTheDocument();
     });
 
     it('a member report names the member', async () => {

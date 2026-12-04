@@ -18,6 +18,7 @@ export * from './chat/errorMessages';
 export * from './chat/reactions';
 export * from './chat/mentions';
 export * from './chat/useMentionDirectory';
+export * from './chat/useMentionNames';
 export * from './chat/useMentionInput';
 export * from './chat/authorName';
 export * from './profiles/PublicProfilesProvider';
