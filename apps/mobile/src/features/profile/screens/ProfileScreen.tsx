@@ -13,7 +13,7 @@ import { PresenceDot } from '@/shared/ui/PresenceDot';
 // The manual status is what the phone remembered (`chat` has no endpoint to read it back), and it
 // is read from storage before the selector is drawn, so it starts on the right option.
 export function ProfileScreen({ onOpenPlatformStatus }: { onOpenPlatformStatus: () => void }) {
-    const { user, signOut } = useAuth();
+    const { user } = useAuth();
     const userId = user?.id;
     const [initial, setInitial] = useState<ManualPresence | undefined>(undefined);
 
@@ -36,10 +36,10 @@ export function ProfileScreen({ onOpenPlatformStatus }: { onOpenPlatformStatus: 
             </View>
         );
     }
-    return <ProfileContent user={user} initial={initial} />;
+    return <ProfileContent user={user} initial={initial} onOpenPlatformStatus={onOpenPlatformStatus} />;
 }
 
-function ProfileContent({ user, initial }: { user: User; initial: ManualPresence }) {
+function ProfileContent({ user, initial, onOpenPlatformStatus }: { user: User; initial: ManualPresence; onOpenPlatformStatus: () => void }) {
     const { signOut } = useAuth();
     const router = useRouter();
     const [securityOpen, setSecurityOpen] = useState(false);

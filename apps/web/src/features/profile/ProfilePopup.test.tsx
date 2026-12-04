@@ -75,7 +75,7 @@ describe('ProfilePopup', () => {
     });
 
     it('abre el estado de la plataforma desde el perfil', async () => {
-        render(<ProfilePopup user={mockUser} onClose={vi.fn()} onEditProfile={vi.fn()} onOpenPlatformStatus={onOpenPlatformStatus} />);
+        render(<ProfilePopup presence={presence} user={mockUser} onClose={vi.fn()} onEditProfile={vi.fn()} onOpenPlatformStatus={onOpenPlatformStatus} />);
 
         await userEvent.setup().click(screen.getByRole('button', { name: 'Estado de la plataforma' }));
 
