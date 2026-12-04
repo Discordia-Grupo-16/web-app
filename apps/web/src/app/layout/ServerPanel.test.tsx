@@ -19,7 +19,7 @@ import {
 } from '@discordia/core';
 import type { OwnershipTransfer, Role, Server, ServerBan, ServerMember } from '@discordia/api';
 import { CurrentServerProvider } from '@/features/servers';
-import { membersService, ownershipSource, reportSource, rolesService, serversService } from '@/shared/api';
+import { bannedWordsService, membersService, ownershipSource, reportSource, rolesService, serversService } from '@/shared/api';
 import { ServerPanel } from './ServerPanel';
 
 const OWNER = 'owner';
@@ -45,7 +45,14 @@ vi.mock('@/shared/api', () => ({
         getServers: vi.fn(),
     },
     serversService: { getServer: vi.fn(), updateServer: vi.fn() },
-    rolesService: { listRoles: vi.fn(), deleteRole: vi.fn(), listRolesVersioned: vi.fn(), reorderRoles: vi.fn() },
+    bannedWordsService: { list: vi.fn(), ban: vi.fn(), unban: vi.fn() },
+    presenceService: { getServerPresence: vi.fn(async () => []) },
+    rolesService: {
+        listRoles: vi.fn(),
+        deleteRole: vi.fn(),
+        listRolesVersioned: vi.fn(),
+        reorderRoles: vi.fn(),
+    },
     membersService: {
         listMembers: vi.fn(),
         banMember: vi.fn(),
@@ -320,6 +327,40 @@ describe('ServerPanel: configuración del servidor', () => {
     });
 });
 
+describe('ServerPanel: palabras baneadas', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(bannedWordsService.list).mockResolvedValue({
+            data: [],
+            meta: { total: 0, limit: 20, offset: 0 },
+        });
+    });
+
+    it('ofrece administrarlas con MODERATE_MEMBERS, sin requerir MANAGE_SERVER', async () => {
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
+
+        expect(screen.getByRole('button', { name: 'Administrar palabras baneadas' })).toBeInTheDocument();
+        expect(screen.queryByTitle('Configuración del servidor')).not.toBeInTheDocument();
+    });
+
+    it('no las ofrece con MANAGE_SERVER solamente', async () => {
+        await renderPanel(VIEW_CHANNEL | MANAGE_SERVER);
+
+        expect(screen.queryByRole('button', { name: 'Administrar palabras baneadas' })).not.toBeInTheDocument();
+        expect(screen.getByTitle('Configuración del servidor')).toBeInTheDocument();
+    });
+
+    it('abre el modal y carga las palabras del servidor desde el botón', async () => {
+        const user = userEvent.setup();
+        await renderPanel(VIEW_CHANNEL | MODERATE_MEMBERS);
+
+        await user.click(screen.getByRole('button', { name: 'Administrar palabras baneadas' }));
+
+        expect(await screen.findByRole('dialog', { name: 'Palabras baneadas' })).toBeInTheDocument();
+        expect(bannedWordsService.list).toHaveBeenCalledWith('srv', 20, 0);
+    });
+});
+
 describe('ServerPanel: invitar', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -510,4 +551,3 @@ describe('ServerPanel: reordenar roles', () => {
         await waitFor(() => expect(vi.mocked(membersService.listMembers).mock.calls.length).toBeGreaterThan(readsOfMembers));
     });
 });
-

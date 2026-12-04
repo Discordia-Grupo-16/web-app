@@ -21,6 +21,7 @@ import {
   rolesOfMember,
   useAuth,
   useOutgoingOwnershipTransfer,
+  usePresence,
   usePublicProfiles,
   useReportSummary,
   useVoice,
@@ -30,7 +31,7 @@ import {
   type RoleDeletionActor,
   type VoiceParticipant,
 } from '@discordia/core';
-import { voiceService } from '@/shared/api';
+import { presenceService, voiceService } from '@/shared/api';
 import { ChannelSection } from '@/features/channels';
 import { InvitationsSection } from '@/features/invitations';
 import { ServerNotificationButton } from '@/features/notifications';
@@ -38,7 +39,7 @@ import { BansSection, MembersSection, useBans, useMembers } from '@/features/mem
 import { dismissedRejections, OutgoingTransferNotice, TransferOwnershipDialog } from '@/features/ownership';
 import { ReportSheet, ReportsSection } from '@/features/reports';
 import { RolesSection, useRoles } from '@/features/roles';
-import { EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
+import { BannedWordsModal, EditServerModal, ServerActions, useServerDetails } from '@/features/servers';
 import { VoiceCallParticipantList, VoiceParticipantList } from '@/features/voice';
 import { ownershipSource, reportSource } from '@/shared/api';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
@@ -116,6 +117,7 @@ export default function ServerScreen() {
   } = useServerDetails(serverId);
   const router = useRouter();
   const [showSettings, setShowSettings] = useState(false);
+  const [showBannedWords, setShowBannedWords] = useState(false);
   const {
     roles,
     loading: loadingRoles,
@@ -132,6 +134,8 @@ export default function ServerScreen() {
     removeMember,
     reload: reloadMembers,
   } = useMembers(serverId);
+  // Any member may see it, like the member list: it does not ask for VIEW_CHANNEL (SCRUM-27).
+  const presence = usePresence(serverId, presenceService.getServerPresence);
 
   // Leaving is not a permission but a condition: the owner cannot leave their own server, they
   // transfer it or delete it first. That is why this is still an ownership check and not a bit.
@@ -216,7 +220,8 @@ export default function ServerScreen() {
   const canManageChannels = hasPermission(permissions, MANAGE_CHANNELS);
   const canManageRoles = hasPermission(permissions, MANAGE_ROLES);
 
-const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+  const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+  const canModerateMembers = hasPermission(permissions, MODERATE_MEMBERS);
 
     const pending = transfer.view.kind === 'pending';
     // Anyone can report another member; only the owner transfers the server.
@@ -304,6 +309,7 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           <MembersSection
             serverId={server.id}
             members={members}
+            presence={presence}
             roles={roles}
             ownerId={server.owner_id}
             canManage={canManageRoles}
@@ -362,13 +368,29 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             onTransferRequested={() => scrollRef.current?.scrollTo({ y: membersY.current, animated: true })}
           />
         )}
-          {canManageServer && (
-            <TouchableOpacity
-              onPress={() => setShowSettings(true)}
-              className="bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da] mt-2"
-            >
-              <Text className="text-[#7289da] font-bold">⚙ Configuración del servidor</Text>
-            </TouchableOpacity>
+          {(canModerateMembers || canManageServer) && (
+            <View className="mt-2 flex-row gap-3">
+              {canModerateMembers && (
+                <TouchableOpacity
+                  onPress={() => setShowBannedWords(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Administrar palabras baneadas"
+                  className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+                >
+                  <Text className="text-[#7289da] font-bold">🚫 Palabras baneadas</Text>
+                </TouchableOpacity>
+              )}
+              {canManageServer && (
+                <TouchableOpacity
+                  onPress={() => setShowSettings(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Configuración del servidor"
+                  className="flex-1 bg-[#2c2f33] py-3 rounded-xl items-center border border-[#7289da]"
+                >
+                  <Text className="text-[#7289da] font-bold">⚙ Configuración</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
         </ScrollView>
         {showSettings && (
@@ -385,6 +407,12 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
             serverName={server.name}
             onClose={() => setReportingUser(null)}
             onAccessLost={reloadServer}
+          />
+        )}
+        {showBannedWords && canModerateMembers && (
+          <BannedWordsModal
+            serverId={server.id}
+            onClose={() => setShowBannedWords(false)}
           />
         )}
         {proposingTo && (

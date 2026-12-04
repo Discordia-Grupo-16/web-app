@@ -160,6 +160,8 @@ export function ChannelScreen({ members, roles, headerAccessory, onReportMessage
       <SearchScreen
         serverId={serverId}
         onClose={() => setSearchOpen(false)}
+        members={members}
+        roles={roles}
       />
     );
   }

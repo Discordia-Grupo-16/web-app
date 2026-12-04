@@ -10,7 +10,7 @@ import {
   type HierarchyActor,
   type PublicProfileSource,
 } from '@discordia/core';
-import type { PublicProfiles, Role, ServerMember } from '@discordia/api';
+import type { PresenceStatus, PublicProfiles, Role, ServerMember } from '@discordia/api';
 import { membersService, rolesService } from '@/shared/api';
 import { MembersSection } from './MembersSection';
 
@@ -56,10 +56,12 @@ const LONG_NAME = 'Un nombre de usuario larguisimo que no entra en ninguna fila 
 const profiles: PublicProfiles = new Map([
   ['milton', { id: 'milton', name: 'Milton', avatarUrl: null, bio: null }],
   ['owner', { id: 'owner', name: 'Bruno', avatarUrl: null, bio: null }],
+  ['ana', { id: 'ana', name: 'Ana', avatarUrl: 'https://cdn/ana.png', bio: null }],
   ['verbose', { id: 'verbose', name: LONG_NAME, avatarUrl: null, bio: null }],
 ]);
 
 interface Options {
+  presence?: ReadonlyMap<string, PresenceStatus> | null;
   members?: ServerMember[];
   roles?: Role[];
   canManage?: boolean;
@@ -71,6 +73,7 @@ interface Options {
 }
 
 const renderSection = async ({
+  presence,
   members = [member('milton')],
   roles = [MODERADOR, ADMIN],
   canManage = true,
@@ -95,6 +98,7 @@ const renderSection = async ({
       <MembersSection
         serverId="srv"
         members={members}
+        presence={presence}
         roles={roles}
         ownerId="owner"
         canManage={canManage}
@@ -129,6 +133,53 @@ describe('MembersSection', () => {
     await renderSection();
 
     expect(await screen.findByText('Milton')).toBeOnTheScreen();
+  });
+
+  describe('photo and activity status (SCRUM-157 CA1, SCRUM-27)', () => {
+    it('shows the photo of the member when there is one', async () => {
+      await renderSection({ members: [member('ana')] });
+
+      await screen.findByText('Ana');
+      // Decorative, so hidden from the accessibility tree: the name next to it already says who it is.
+      expect(screen.getByTestId('member-photo', { includeHiddenElements: true })).toHaveProp('source', {
+        uri: 'https://cdn/ana.png',
+      });
+    });
+
+    it('shows the initial of the name when there is no photo', async () => {
+      await renderSection({ members: [member('milton')] });
+
+      await screen.findByText('Milton');
+      expect(screen.getByText('M')).toBeOnTheScreen();
+      expect(screen.queryByTestId('member-photo', { includeHiddenElements: true })).not.toBeOnTheScreen();
+    });
+
+    it.each([
+      ['online', 'En línea'],
+      ['idle', 'Ausente'],
+      ['dnd', 'No molestar'],
+    ] as const)('draws the %s status of a member', async (status, label) => {
+      await renderSection({ presence: new Map([['milton', status]]) });
+
+      await screen.findByText('Milton');
+      expect(screen.getByLabelText(label)).toBeOnTheScreen();
+    });
+
+    it('shows a member who is not in the snapshot as disconnected', async () => {
+      await renderSection({ presence: new Map() });
+
+      await screen.findByText('Milton');
+      expect(screen.getByLabelText('Desconectado')).toBeOnTheScreen();
+    });
+
+    it('draws no dot while the status is not known', async () => {
+      // Better nothing than a "disconnected" that may be false.
+      await renderSection({ presence: null });
+
+      await screen.findByText('Milton');
+      expect(screen.queryByLabelText('Desconectado')).not.toBeOnTheScreen();
+      expect(screen.queryByLabelText('En línea')).not.toBeOnTheScreen();
+    });
   });
 
   it('counts the members', async () => {
@@ -392,9 +443,10 @@ describe('MembersSection: el perfil público', () => {
 
     await user.press(await screen.findByText('Milton'));
 
+    // The server goes along: the profile reads the status from its presence snapshot.
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/user/[userId]',
-      params: { userId: 'milton' },
+      params: { userId: 'milton', serverId: 'srv' },
     });
   });
 

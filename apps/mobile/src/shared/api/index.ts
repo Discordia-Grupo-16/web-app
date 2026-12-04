@@ -1,6 +1,7 @@
 import {
   createApiClient,
   createAuthService,
+  createBannedWordsService,
   createCategoriesService,
   createChannelsService,
   createInvitationsService,
@@ -11,6 +12,8 @@ import {
   createReadStatesService,
   createReportsService,
   createOwnershipService,
+  createPublicIncidentService,
+  createPresenceService,
   createRolesService,
   createServersService,
   createUserService,
@@ -37,8 +40,10 @@ export const categoriesService = createCategoriesService(api);
 export const channelsService = createChannelsService(api);
 export const rolesService = createRolesService(api);
 export const membersService = createMembersService(api);
+export const bannedWordsService = createBannedWordsService(api);
 export const invitationsService = createInvitationsService(api);
 export const voiceService = createVoiceService(api);
+export const presenceService = createPresenceService(api);
 export const readStatesService = createReadStatesService(api);
 export const notificationSettingsService = createNotificationSettingsService(api);
 export const messagesService = createMessagesService(api);
@@ -51,6 +56,7 @@ export const reportSource: ReportSource = {
   ...reportsService,
   createReport: (serverId, request) => reportsService.createReport(serverId, request).then(() => undefined),
 };
+export const publicIncidentService = createPublicIncidentService(api);
 
 // What the ownership hooks of core need: the transfer endpoints plus the servers, to tell a deleted
 // server apart and to drop the banners of servers the user is no longer in.
