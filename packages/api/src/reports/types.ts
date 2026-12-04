@@ -1,4 +1,4 @@
-/** What is reported: a message or a member (ADR-0020). */
+/** What is reported: a message or a member (ADR-0021). */
 export type ReportTargetType = 'message' | 'user';
 
 /** Body of `POST /servers/{serverId}/reports`. */
