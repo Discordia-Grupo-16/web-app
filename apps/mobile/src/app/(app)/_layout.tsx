@@ -10,6 +10,7 @@ import { IncomingTransferBanner } from '@/features/ownership';
 import { IncidentBanner } from '@/features/incidents/IncidentBanner';
 import { VoiceBar, VoiceProvider } from '@/features/voice';
 import { notificationSettingsService, readStatesService } from '@/shared/api';
+import { ActivityBoundary } from '@/shared/ui/ActivityBoundary';
 
 export default function AppLayout() {
   const { token, isLoading, user, signedOutByUser } = useAuth();
@@ -45,7 +46,8 @@ export default function AppLayout() {
         {/* Inside the unread state: saving a setting asks it to load again (SCRUM-78). */}
         <NotificationSettingsProvider service={notificationSettingsService} logger={console}>
           <VoiceProvider>
-            <View className="flex-1 bg-[#23272a]">
+            {/* Watches the touches to tell when the user is idle (SCRUM-27); it needs the socket's context. */}
+            <ActivityBoundary>
               {/* On top of every screen with a session, like the web: a transfer waits wherever the user is. */}
               <IncomingTransferBanner />
               <IncidentBanner />
@@ -70,7 +72,7 @@ export default function AppLayout() {
                 <Stack.Screen name="server/[serverId]/channel/[channelId]" options={{ title: '' }} />
               </Stack>
               <VoiceBar />
-            </View>
+            </ActivityBoundary>
           </VoiceProvider>
         </NotificationSettingsProvider>
       </UnreadProvider>

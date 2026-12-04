@@ -1,7 +1,9 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
 import {
   MANAGE_ROLES,
   PERMISSION_COPY,
+  ROLE_REORDER_TEXTS,
+  roleColor,
   PublicProfilesProvider,
   type PublicProfileSource,
   type RoleDeletionActor,
@@ -18,6 +20,8 @@ jest.mock('@/shared/api', () => ({
     setDefaultRole: jest.fn(),
     deleteRole: jest.fn(),
     listRoles: jest.fn(),
+    listRolesVersioned: jest.fn(),
+    reorderRoles: jest.fn(),
   },
 }));
 jest.mock('@discordia/core', () => ({
@@ -42,6 +46,7 @@ const EVERYONE = role('r1', 'everyone');
 const member = (userId: string, roles: Role[] = []): ServerMember => ({
   user_id: userId,
   joined_at: '2026-10-01T00:00:00Z',
+  muted_until: null,
   roles,
 });
 
@@ -211,3 +216,72 @@ describe('RolesSection: eliminar un rol (SCRUM-64)', () => {
     expect(screen.getByText('No hay conexión.')).toBeOnTheScreen();
   });
 });
+
+describe('RolesSection: reordenar roles (SCRUM-65)', () => {
+  const at = (id: string, name: string, position: number, permissions = 0): Role => ({ ...role(id, name), position, permissions });
+  const top = at('w', 'Fundador', 4);
+  const mine = at('z', 'Admin', 3, MANAGE_ROLES);
+  const y = at('y', 'Moderador', 2);
+  const x = at('x', 'Escritor', 1);
+  const everyone = { ...at('everyone', 'everyone', 0), is_default: true };
+  const listed = [everyone, x, y, mine, top];
+  const manager: RoleDeletionActor = { isOwner: false, permissions: MANAGE_ROLES, roles: [everyone, mine] };
+  const reorderButton = () => screen.queryByLabelText(ROLE_REORDER_TEXTS.title);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('muestra primero el rol más alto, cada uno con el escudo de su color y sin candado', async () => {
+    await renderSection({ roles: listed, actor: manager });
+
+    // The default role carries its badge in the same text, so only the start is matched.
+    const names = screen
+      .getAllByText(/^(Fundador|Admin|Moderador|Escritor|everyone)/)
+      .map(e => [e.props.children].flat()[0]);
+    expect(names).toEqual(['Fundador', 'Admin', 'Moderador', 'Escritor', 'everyone']);
+    expect(screen.getAllByTestId('shield-icon').map(icon => icon.props.fill)).toEqual(
+      [top, mine, y, x, everyone].map(roleColor),
+    );
+    expect(screen.queryByTestId('lock-icon')).toBeNull();
+  });
+
+  it('ofrece "Reordenar" con MANAGE_ROLES y dos roles que se pueden mover', async () => {
+    await renderSection({ roles: listed, actor: manager });
+
+    expect(reorderButton()).toBeOnTheScreen();
+  });
+
+  it('no lo ofrece sin MANAGE_ROLES', async () => {
+    await renderSection({ roles: listed, actor: { ...manager, permissions: 0 } });
+
+    expect(reorderButton()).toBeNull();
+  });
+
+  it('no lo ofrece con un solo rol que se pueda mover', async () => {
+    await renderSection({ roles: listed, actor: { ...manager, roles: [everyone, x] } });
+
+    expect(reorderButton()).toBeNull();
+  });
+
+  it('no ofrece editar los permisos del rol más alto de quien mira ni de los de arriba', async () => {
+    await renderSection({ roles: listed, actor: manager });
+
+    expect(screen.queryByLabelText(PERMISSION_COPY.editRolePermissions('Admin'))).toBeNull();
+    expect(screen.queryByLabelText(PERMISSION_COPY.editRolePermissions('Fundador'))).toBeNull();
+    expect(screen.getByLabelText(PERMISSION_COPY.editRolePermissions('Moderador'))).toBeOnTheScreen();
+  });
+
+  it('abre la ventana al tocar "Reordenar"', async () => {
+    jest.mocked(rolesService.listRolesVersioned).mockResolvedValue({ roles: listed, etag: '"v1"' });
+    const { user } = await renderSection({ roles: listed, actor: manager });
+
+    await user.press(reorderButton()!);
+
+    expect(await screen.findByText(ROLE_REORDER_TEXTS.subtitleMobile)).toBeOnTheScreen();
+    expect(await screen.findByTestId('handle-y')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('role-row-z')).getByTestId('lock-icon')).toBeOnTheScreen();
+    expect(rolesService.listRolesVersioned).toHaveBeenCalledWith('srv');
+  });
+});
+

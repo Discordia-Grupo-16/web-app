@@ -7,6 +7,7 @@ import {
   PERMISSION_COPY,
   editErrorText,
   exceedsMentionLimits,
+  formatMutedUntil,
   useMentionInput,
   type MentionDirectory,
   type MentionPick,
@@ -29,6 +30,8 @@ interface MessageComposerProps {
   onRejectedHandled: () => void;
   /** SEND_MESSAGES, resolved by `community`. The backend checks it too: this only hides it. */
   canSendMessages: boolean;
+  /** The end of a moderator's mute while it is on (SCRUM-71): it takes the place of the permission's placeholder. */
+  mutedUntil?: string | null;
   /**
    * Edit mode (SCRUM-44): the composer holds the text of an own message and saves it instead of
    * sending. The parent keys the composer by the message, so the initial text is read only once.
@@ -58,6 +61,7 @@ export const MessageComposer = ({
   rejected,
   onRejectedHandled,
   canSendMessages,
+  mutedUntil = null,
   editing,
   mentionDirectory = EMPTY_MENTION_DIRECTORY,
   canMentionEveryone = false,
@@ -228,9 +232,11 @@ export const MessageComposer = ({
           }}
           editable={canSendMessages && !saving}
           placeholder={
-            canSendMessages
-              ? PERMISSION_COPY.sendMessage(channelName)
-              : PERMISSION_COPY.cannotSendMessage(channelName)
+            mutedUntil
+              ? PERMISSION_COPY.mutedComposer(formatMutedUntil(mutedUntil))
+              : canSendMessages
+                ? PERMISSION_COPY.sendMessage(channelName)
+                : PERMISSION_COPY.cannotSendMessage(channelName)
           }
           placeholderTextColor="#72767d"
         />

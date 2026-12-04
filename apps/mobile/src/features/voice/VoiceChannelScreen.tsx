@@ -8,8 +8,10 @@ import {
   type VoiceChannelRef,
   type VoiceParticipant,
 } from '@discordia/core';
+import { CameraOffIcon } from './CameraOffIcon';
 import { MicOffIcon } from './MicOffIcon';
-import { VoiceCallParticipantList } from './VoiceCallParticipantList';
+import { VoiceCallGrid } from './VoiceCallGrid';
+import { serverMutedText } from './serverMutedText';
 
 const NO_PARTICIPANTS: VoiceParticipant[] = [];
 
@@ -42,6 +44,14 @@ export const VoiceChannelScreen = ({ channel, canJoin }: { channel: VoiceChannel
     return (
       <ScrollView className="flex-1 bg-[#23272a]" contentContainerStyle={{ padding: 16, gap: 12 }}>
         <Text className="text-sm font-semibold text-[#3ba55d]">Estás en la llamada</Text>
+        {call.serverMuted && (
+          <View className="flex-row gap-3 rounded-md bg-[#3a3d43] p-3">
+            <MicOffIcon size={18} color="#faa61a" />
+            <Text accessibilityRole="alert" className="flex-1 text-sm text-[#dcddde]">
+              {serverMutedText(call.serverMutedUntil)}
+            </Text>
+          </View>
+        )}
         {!call.micAvailable && (
           <View className="flex-row gap-3 rounded-md bg-[#3a3d43] p-3">
             <MicOffIcon size={18} color="#faa61a" />
@@ -61,7 +71,29 @@ export const VoiceChannelScreen = ({ channel, canJoin }: { channel: VoiceChannel
             </View>
           </View>
         )}
-        <VoiceCallParticipantList participants={participants} variant="roomy" />
+        {call.cameraProblem && (
+          <View className="flex-row gap-3 rounded-md bg-[#3a3d43] p-3">
+            <CameraOffIcon size={18} color="#faa61a" />
+            <View className="flex-1 gap-2">
+              <Text accessibilityRole="alert" className="text-sm text-[#dcddde]">
+                {call.cameraProblem === 'denied'
+                  ? VOICE_TEXTS.cameraDenied
+                  : call.cameraProblem === 'blocked'
+                    ? VOICE_TEXTS.cameraBlockedMobile
+                    : VOICE_TEXTS.cameraUnavailable}
+              </Text>
+              {call.cameraProblem === 'blocked' && (
+                <>
+                  <Text className="text-xs text-[#b9bbbe]">{VOICE_TEXTS.micBlockedMobileInCall}</Text>
+                  <View className="items-start">
+                    <Button label={VOICE_TEXTS.openSettings} color="#4f545c" onPress={() => void Linking.openSettings()} />
+                  </View>
+                </>
+              )}
+            </View>
+          </View>
+        )}
+        <VoiceCallGrid participants={participants} />
       </ScrollView>
     );
   }

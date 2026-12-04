@@ -10,3 +10,10 @@ export interface Role {
     position: number
     created_at: string
 }
+
+/** The role list (in the GET order, lowest to highest) and the ETag of that order. */
+export interface VersionedRoles {
+    roles: Role[]
+    /** As it came in the header, with its quotes. */
+    etag: string
+}
