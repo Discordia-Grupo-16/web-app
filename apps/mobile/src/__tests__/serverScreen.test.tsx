@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { OwnershipTransfer, Server, ServerMember } from '@discordia/api';
-import { ADMINISTRATOR, CREATE_INVITE, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
-import { membersService, ownershipSource, serversService } from '@/shared/api';
+import { ADMINISTRATOR, CREATE_INVITE, MANAGE_SERVER, MODERATE_MEMBERS, PERMISSION_COPY, PublicProfilesProvider, VIEW_CHANNEL } from '@discordia/core';
+import { bannedWordsService, membersService, ownershipSource, presenceService, serversService } from '@/shared/api';
 import ServerScreen from '@/app/(app)/server/[serverId]/index';
 
 const ME = 'me';
@@ -20,6 +20,7 @@ jest.mock('expo-router', () => ({
 jest.mock('@/shared/hooks/useFocusedPolling', () => ({ useFocusedPolling: () => undefined }));
 jest.mock('@/shared/api', () => ({
   serversService: { getServer: jest.fn(), leaveServer: jest.fn() },
+  bannedWordsService: { list: jest.fn(), ban: jest.fn(), unban: jest.fn() },
   membersService: { listMembers: jest.fn(), listBans: jest.fn(), kickMember: jest.fn(), banMember: jest.fn() },
   ownershipSource: {
     getServerTransfer: jest.fn(),
@@ -32,6 +33,7 @@ jest.mock('@/shared/api', () => ({
     getServers: jest.fn(),
   },
   voiceService: { getServerVoiceParticipants: jest.fn() },
+  presenceService: { getServerPresence: jest.fn() },
 }));
 jest.mock('@discordia/core', () => ({
   ...jest.requireActual('@discordia/core'),
@@ -68,11 +70,12 @@ const server = (myPermissions: number, ownerId: string): Server => ({
   created_at: '2026-10-01T00:00:00Z',
   my_permissions: myPermissions,
   my_permission_names: [],
+  my_muted_until: null,
   channels: [],
   categories: [],
 });
 
-const member = (userId: string): ServerMember => ({ user_id: userId, joined_at: '2026-10-01T00:00:00Z', roles: [] });
+const member = (userId: string): ServerMember => ({ user_id: userId, joined_at: '2026-10-01T00:00:00Z', roles: [], muted_until: null });
 
 const PENDING_TO_MILTON: OwnershipTransfer = {
   server_id: 'srv',
@@ -114,6 +117,7 @@ describe('la pantalla del servidor: transferir la propiedad (SCRUM-35, Transferi
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(ownershipSource.getServerTransfer).mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+    jest.mocked(presenceService.getServerPresence).mockResolvedValue([]);
   });
 
   it('el dueño la ve en la fila de los demás y no en la suya', async () => {
@@ -179,5 +183,71 @@ describe('la pantalla del servidor: invitar (Generar invitación)', () => {
     await renderScreen(VIEW_CHANNEL, 'owner');
 
     expect(screen.queryByText('Gestionar invitaciones')).not.toBeOnTheScreen();
+  });
+});
+
+describe('la pantalla del servidor: palabras baneadas', () => {
+    beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(ownershipSource.getServerTransfer).mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+  });
+  it('ofrece gestionarlas a quien tiene MODERATE_MEMBERS sin requerir MANAGE_SERVER', async () => {
+    await renderScreen(VIEW_CHANNEL | MODERATE_MEMBERS, 'owner');
+
+    expect(screen.getByLabelText('Administrar palabras baneadas')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Configuración del servidor')).not.toBeOnTheScreen();
+  });
+
+  it('no ofrece gestionarlas con MANAGE_SERVER solamente', async () => {
+    await renderScreen(VIEW_CHANNEL | MANAGE_SERVER, 'owner');
+
+    expect(screen.queryByLabelText('Administrar palabras baneadas')).not.toBeOnTheScreen();
+    expect(screen.getByLabelText('Configuración del servidor')).toBeOnTheScreen();
+    expect(bannedWordsService.list).not.toHaveBeenCalled();
+  });
+
+  it('no ofrece gestionarlas sin MODERATE_MEMBERS', async () => {
+    await renderScreen(VIEW_CHANNEL, 'owner');
+
+    expect(screen.queryByLabelText('Administrar palabras baneadas')).not.toBeOnTheScreen();
+    expect(bannedWordsService.list).not.toHaveBeenCalled();
+  });
+});
+describe('la pantalla del servidor: estado de actividad de los miembros (SCRUM-27, SCRUM-157)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(ownershipSource.getServerTransfer).mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+  });
+
+  it('pide el estado del servidor y lo dibuja en cada fila', async () => {
+    jest.mocked(presenceService.getServerPresence).mockResolvedValue([
+      { userId: 'milton', status: 'idle', updatedAt: '2026-12-01T12:00:00Z' },
+      { userId: ME, status: 'online', updatedAt: '2026-12-01T12:00:00Z' },
+    ]);
+
+    await renderScreen(VIEW_CHANNEL, ME);
+
+    expect(await screen.findByLabelText('Ausente')).toBeOnTheScreen();
+    expect(screen.getByLabelText('En línea')).toBeOnTheScreen();
+    expect(presenceService.getServerPresence).toHaveBeenCalledWith('srv');
+  });
+
+  it('un miembro que no figura en el estado se ve desconectado', async () => {
+    jest.mocked(presenceService.getServerPresence).mockResolvedValue([
+      { userId: ME, status: 'online', updatedAt: '2026-12-01T12:00:00Z' },
+    ]);
+
+    await renderScreen(VIEW_CHANNEL, ME);
+
+    expect(await screen.findByLabelText('Desconectado')).toBeOnTheScreen();
+  });
+
+  it('mientras el estado no llega no dibuja ningún punto', async () => {
+    jest.mocked(presenceService.getServerPresence).mockReturnValue(new Promise(() => undefined));
+
+    await renderScreen(VIEW_CHANNEL, ME);
+
+    expect(screen.queryByLabelText('Desconectado')).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText('En línea')).not.toBeOnTheScreen();
   });
 });

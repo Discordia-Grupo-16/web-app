@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { deleteErrorText, editErrorText, reactionErrorText, rejectionMessage } from './errorMessages';
+import {
+    deleteErrorText,
+    editErrorText,
+    ERROR_TEXTS,
+    isRetryable,
+    reactionErrorText,
+    rejectionMessage,
+} from './errorMessages';
 
 const httpError = (status: number) => Object.assign(new Error('http'), { response: { status } });
 
@@ -11,6 +18,18 @@ describe('editErrorText', () => {
         [500, 'No se pudo editar el mensaje.'],
     ])('explains an HTTP %i', (status, text) => {
         expect(editErrorText(httpError(status))).toBe(text);
+    });
+
+    it('explains a banned-word rejection without changing other HTTP 400 errors', () => {
+        const bannedWordError = Object.assign(new Error('http'), {
+            response: { status: 400, data: { detail: 'el mensaje contiene una palabra prohibida en este servidor' } },
+        });
+        const otherBadRequest = Object.assign(new Error('http'), {
+            response: { status: 400, data: { detail: 'un mensaje puede mencionar como máximo a 20 usuarios y 5 roles distintos' } },
+        });
+
+        expect(editErrorText(bannedWordError)).toBe('Tu mensaje contiene una palabra prohibida en este servidor.');
+        expect(editErrorText(otherBadRequest)).toBe('El mensaje no es válido.');
     });
 
     it('falls back to the generic text when there is no HTTP answer (network down) or no error at all', () => {
@@ -32,6 +51,17 @@ describe('deleteErrorText', () => {
     it('falls back to the generic text without an HTTP answer', () => {
         expect(deleteErrorText(new Error('Network Error'))).toBe('No se pudo eliminar el mensaje.');
         expect(deleteErrorText(null)).toBe('No se pudo eliminar el mensaje.');
+    });
+});
+
+describe('MUTED', () => {
+    it('tells the user they are muted, not that they lack the permission', () => {
+        expect(ERROR_TEXTS.MUTED).toBe('Estás silenciado en este servidor.');
+        expect(ERROR_TEXTS.MUTED).not.toBe(ERROR_TEXTS.FORBIDDEN);
+    });
+
+    it('is not retryable: it would fail again until the mute ends', () => {
+        expect(isRetryable('MUTED')).toBe(false);
     });
 });
 

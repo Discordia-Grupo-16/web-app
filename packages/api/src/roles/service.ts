@@ -1,5 +1,14 @@
 import type { AxiosInstance } from 'axios';
-import type { Role } from './types';
+import type { Role, VersionedRoles } from './types';
+
+/** The ETag of a response, or an error: without it the order cannot be saved later. */
+const etagOf = (headers: Record<string, unknown>): string => {
+    const etag = headers['etag'];
+    if (typeof etag !== 'string' || etag === '') {
+        throw new Error('The role list came without an ETag');
+    }
+    return etag;
+};
 
 export const createRolesService = (apiClient: AxiosInstance) => ({
     createRole: (serverId: string, name: string): Promise<Role> => {
@@ -10,6 +19,28 @@ export const createRolesService = (apiClient: AxiosInstance) => ({
 
     listRoles: (serverId: string): Promise<Role[]> =>
         apiClient.get<{ data: Role[] }>(`/api/v1/servers/${serverId}/roles/`).then(r => r.data.data),
+
+    /**
+     * The role list with the ETag of its order (SCRUM-65). Rejects when the response has no ETag,
+     * so a broken setup shows up here and not as a 428 when saving.
+     */
+    listRolesVersioned: (serverId: string): Promise<VersionedRoles> =>
+        apiClient
+            .get<{ data: Role[] }>(`/api/v1/servers/${serverId}/roles/`)
+            .then(r => ({ roles: r.data.data, etag: etagOf(r.headers) })),
+
+    /**
+     * Saves the whole order of the roles, lowest to highest, if the list is still the one `etag`
+     * names (SCRUM-65). Rejects with 403, 404, 412, 422 or 428.
+     */
+    reorderRoles: (serverId: string, roleIds: readonly string[], etag: string): Promise<VersionedRoles> =>
+        apiClient
+            .put<{ data: Role[] }>(
+                `/api/v1/servers/${serverId}/roles/order`,
+                { role_ids: roleIds },
+                { headers: { 'If-Match': etag } },
+            )
+            .then(r => ({ roles: r.data.data, etag: etagOf(r.headers) })),
 
     /**
      * Replaces a role's permissions with the given list.

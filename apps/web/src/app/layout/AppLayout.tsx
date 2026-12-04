@@ -5,9 +5,11 @@ import { ServerPanel } from './ServerPanel';
 import { UserProfileSection } from '@/features/profile';
 import { VoiceBar } from '@/features/voice';
 import { ProfileViewerProvider } from './ProfileViewerProvider';
+import { PlatformStatusModal } from '@/features/incidents/PlatformStatusModal';
 
 export const AppLayout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [showPlatformStatus, setShowPlatformStatus] = useState(false);
 
     return (
         <ProfileViewerProvider>
@@ -31,9 +33,11 @@ export const AppLayout = () => {
                                     <ServerPanel />
                                 </div>
                             </div>
-                            <div className="w-full bg-[#292b2f] shrink-0">
+                            {/* w-0 min-w-full: the bar takes the width of the column and adds none, so a long text wraps
+                                inside it instead of widening the column past the panel (w-60). */}
+                            <div className="w-0 min-w-full bg-[#292b2f] shrink-0">
                                 <VoiceBar />
-                                <UserProfileSection />
+                                <UserProfileSection onOpenPlatformStatus={() => setShowPlatformStatus(true)} />
                             </div>
                         </div>
                     </div>
@@ -53,6 +57,7 @@ export const AppLayout = () => {
                         </div>
                     </main>
                 </div>
+                {showPlatformStatus && <PlatformStatusModal onClose={() => setShowPlatformStatus(false)} />}
             </CurrentServerProvider>
         </ProfileViewerProvider>
     );

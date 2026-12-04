@@ -9,7 +9,12 @@ import { useMentionDirectory } from './useMentionDirectory';
 const role = (id: string, name: string): Role => ({
     id, server_id: 's1', name, is_default: false, permissions: 0, permission_names: [], position: 1, created_at: '2026-01-01T00:00:00Z',
 });
-const member = (userId: string, roles: Role[] = []): ServerMember => ({ user_id: userId, joined_at: '2026-01-01T00:00:00Z', roles });
+const member = (userId: string, roles: Role[] = []): ServerMember => ({
+    user_id: userId,
+    joined_at: '2026-01-01T00:00:00Z',
+    muted_until: null,
+    roles,
+});
 const profile = (id: string, name: string): PublicUser => ({ id, name, avatarUrl: null, bio: null });
 
 const MODS = role('r-mods', 'Moderador');

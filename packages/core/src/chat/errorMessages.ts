@@ -8,6 +8,8 @@ export const ERROR_TEXTS: Record<PendingErrorCode, string> = {
     DISCONNECTED: 'Se perdió la conexión.',
     FORBIDDEN: 'No tenés permiso para escribir en este canal.',
     CHANNEL_NOT_FOUND: 'Este canal ya no existe.',
+    BANNED_WORD: 'Tu mensaje contiene una palabra prohibida en este servidor.',
+    MUTED: 'Estás silenciado en este servidor.',
     // These three never stay as a failed message (see rejectionMessage), the record just has to be total.
     EMPTY_MESSAGE: 'No se puede enviar un mensaje vacío.',
     MESSAGE_TOO_LONG: 'El mensaje supera el límite de caracteres.',
@@ -18,15 +20,19 @@ export const ERROR_TEXTS: Record<PendingErrorCode, string> = {
 export const rejectionMessage = (code: RejectedMessage['code'], maxLength: number): string =>
     code === 'MESSAGE_TOO_LONG' ? `El mensaje supera el límite de ${maxLength} caracteres.` : ERROR_TEXTS[code];
 
-// Only transient failures can be retried; FORBIDDEN and CHANNEL_NOT_FOUND would fail again.
+// Only transient failures can be retried; policy and authorization rejections would fail again.
 export const isRetryable = (code: PendingErrorCode | undefined): boolean =>
     code === 'INTERNAL_ERROR' || code === 'TIMEOUT' || code === 'DISCONNECTED';
 
 // Why an edit was refused, from the HTTP status of the PATCH. The server's detail is not shown as is.
 export const editErrorText = (error: unknown): string => {
-    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+    const response = (error as { response?: { status?: number; data?: { detail?: unknown } } } | null)?.response;
+    const status = response?.status;
     switch (status) {
         case 400:
+            if (response?.data?.detail === 'el mensaje contiene una palabra prohibida en este servidor') {
+                return ERROR_TEXTS.BANNED_WORD;
+            }
             return 'El mensaje no es válido.';
         case 403:
             return 'No tenés permiso para editar este mensaje.';

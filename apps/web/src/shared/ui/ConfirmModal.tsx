@@ -30,7 +30,7 @@ export const ConfirmModal = ({
             <button
                 onClick={onCancel}
                 className="absolute top-4 right-4 transition-colors"
-                style={{ color: '#99aab5' }}
+                style={{ color: '#99aab5', cursor: 'pointer' }}
             >
                 <X size={18} />
             </button>
@@ -42,7 +42,7 @@ export const ConfirmModal = ({
                 <button
                     onClick={onCancel}
                     className="px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
-                    style={{ color: '#99aab5', background: '#2c2f33' }}
+                    style={{ color: '#99aab5', background: '#2c2f33', cursor: 'pointer' }}
                     onMouseEnter={e => (e.currentTarget.style.background = '#3d4045')}
                     onMouseLeave={e => (e.currentTarget.style.background = '#2c2f33')}
                 >
@@ -51,7 +51,10 @@ export const ConfirmModal = ({
                 <button
                     onClick={onConfirm}
                     className="px-4 py-2 rounded-lg text-sm font-bold text-white transition-colors"
-                    style={{ background: danger ? '#ed4245' : '#7289da' }}
+                    style={{
+                        background: danger ? '#ed4245' : '#7289da',
+                        cursor: 'pointer',
+                    }}
                     onMouseEnter={e => (e.currentTarget.style.background = danger ? '#c0393b' : '#5b73c0')}
                     onMouseLeave={e => (e.currentTarget.style.background = danger ? '#ed4245' : '#7289da')}
                 >

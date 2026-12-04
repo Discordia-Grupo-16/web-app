@@ -1,6 +1,7 @@
 import type { MentionsDto, MessageAttachment, ReactionDto } from '../messages/types';
 import type { NotificationSetting } from '../notificationSettings/types';
 import type { VoiceRosterParticipant } from '../voice/types';
+import type { PresenceStatus } from '../presence/types';
 
 export interface MessageSendFrame {
     type: 'message.send';
@@ -108,7 +109,8 @@ export type InvalidateResource =
     | 'bans'
     | 'roles'
     | 'profile'
-    | 'ownershipTransfers';
+    | 'ownershipTransfers'
+    | 'incidents';
 
 /**
  * Something the client has loaded went stale. It carries no data: the client asks again over HTTP,
@@ -156,6 +158,27 @@ export interface ReadStateUpdatedFrame {
 }
 
 /**
+ * The activity status of someone who shares a server with the user changed (SCRUM-27). It carries the
+ * data. Apply it only if `updatedAt` is newer than the one held for that user. It may arrive more
+ * than once, one per server in common.
+ */
+export interface PresenceFrame {
+    type: 'presence';
+    userId: string;
+    status: PresenceStatus;
+    updatedAt: string;
+}
+
+/**
+ * Sent by the client: the user stopped interacting, or came back. It counts for the connection that
+ * sends it, and a new connection starts as active. It has no answer.
+ */
+export interface PresenceActivityFrame {
+    type: 'presence.activity';
+    idle: boolean;
+}
+
+/**
  * One of the user's notification settings changed, in this or another session (SCRUM-77, SCRUM-78).
  * Like `read-state.updated` it carries the data, because the settings are `chat`'s own. A `DELETE`
  * arrives as a setting with `level: null` and `muted: false`, which is the default. The client
@@ -170,6 +193,8 @@ export interface NotificationSettingsUpdatedFrame {
 export type RealtimeErrorCode =
     | 'CHANNEL_NOT_FOUND'
     | 'FORBIDDEN'
+    | 'BANNED_WORD'
+    | 'MUTED'
     | 'EMPTY_MESSAGE'
     | 'MESSAGE_TOO_LONG'
     /** More than 20 users or 5 roles mentioned in one message (SCRUM-47). Nothing was saved. */
@@ -197,4 +222,5 @@ export type ServerFrame =
     | ReadStateUpdatedFrame
     | NotificationSettingsUpdatedFrame
     | VoiceParticipantsUpdatedFrame
+    | PresenceFrame
     | ErrorFrame;

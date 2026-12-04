@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { useVoice } from '@discordia/core';
+import { formatMutedUntil, useVoice, VOICE_TEXTS } from '@discordia/core';
 import { voiceValue } from './testing';
 import { VoiceBar } from './VoiceBar';
 
@@ -15,7 +15,16 @@ const general = { id: 'c1', serverId: 's1', name: 'General' };
 const juegos = { id: 'c2', serverId: 's1', name: 'Juegos' };
 
 const connected = (
-    extra: { reconnecting?: boolean; micAvailable?: boolean; muted?: boolean; micPending?: boolean } = {},
+    extra: {
+        reconnecting?: boolean;
+        micAvailable?: boolean;
+        muted?: boolean;
+        micPending?: boolean;
+        serverMuted?: boolean;
+        serverMutedUntil?: string | null;
+        cameraOn?: boolean;
+        cameraPending?: boolean;
+    } = {},
 ) => ({
     status: 'connected' as const,
     channel: general,
@@ -24,7 +33,14 @@ const connected = (
     muted: extra.muted ?? false,
     micPending: extra.micPending ?? false,
     reconnecting: extra.reconnecting ?? false,
-    participants: [],
+    serverMuted: extra.serverMuted ?? false,
+    serverMutedUntil: extra.serverMutedUntil ?? null,
+    cameraPending: extra.cameraPending ?? false,
+    cameraProblem: null,
+    // The state of the own camera is the one of the local participant.
+    participants: extra.cameraOn
+        ? [{ userId: 'me', isLocal: true, muted: false, cameraOn: true, joinedAt: 1000, seenOrder: 0 }]
+        : [],
 });
 
 const renderBar = () =>
@@ -44,7 +60,7 @@ describe('VoiceBar', () => {
 
     it('links to the channel of the call', () => {
         vi.mocked(useVoice).mockReturnValue(
-            voiceValue({ call: { status: 'connected', channel: general, micAvailable: true, micBlocked: false, muted: false, micPending: false, reconnecting: false, participants: [] } }),
+            voiceValue({ call: { status: 'connected', channel: general, micAvailable: true, micBlocked: false, muted: false, micPending: false, reconnecting: false, serverMuted: false, serverMutedUntil: null, cameraPending: false, cameraProblem: null, participants: [] } }),
         );
         renderBar();
 
@@ -161,5 +177,107 @@ describe('VoiceBar', () => {
         renderBar();
 
         expect(screen.queryByRole('button', { name: /micrófono/ })).not.toBeInTheDocument();
+    });
+
+    describe('with a moderator mute (SCRUM-71)', () => {
+        const until = '2099-01-01T15:30:00Z';
+
+        it('blocks the microphone and says why, with the hour', () => {
+            vi.mocked(useVoice).mockReturnValue(
+                voiceValue({ call: connected({ muted: true, serverMuted: true, serverMutedUntil: until }) }),
+            );
+            renderBar();
+
+            const button = screen.getByRole('button', { name: 'Activar micrófono' });
+            expect(button).toBeDisabled();
+            expect(screen.getByText(VOICE_TEXTS.serverMutedShortUntil(formatMutedUntil(until)))).toBeInTheDocument();
+            // The full phrase lives in the call panel, so the bar does not repeat it...
+            expect(screen.queryByText(VOICE_TEXTS.serverMutedUntil(formatMutedUntil(until)))).not.toBeVisible();
+            // ...but the microphone button keeps describing itself with it.
+            expect(button).toHaveAccessibleDescription(VOICE_TEXTS.serverMutedUntil(formatMutedUntil(until)));
+        });
+
+        it('says it without the hour until chat answers', () => {
+            vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connected({ muted: true, serverMuted: true }) }));
+            renderBar();
+
+            expect(screen.getByText(VOICE_TEXTS.serverMutedShort)).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Activar micrófono' })).toHaveAccessibleDescription(
+                VOICE_TEXTS.serverMuted,
+            );
+        });
+
+        it('shows nothing of it, and leaves the microphone alone, without the mute', () => {
+            vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connected() }));
+            renderBar();
+
+            expect(screen.queryByText(VOICE_TEXTS.serverMuted)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Silenciar micrófono' })).toBeEnabled();
+        });
+    });
+
+    describe('the camera (SCRUM-59)', () => {
+        const until = '2099-01-01T15:30:00Z';
+
+        it.each([
+            ['off', {}, 'Activar cámara', 'false', 'lucide-video-off'],
+            ['on', { cameraOn: true }, 'Apagar cámara', 'true', 'lucide-video'],
+        ] as const)('shows the camera %s', (_label, state, name, pressed, icon) => {
+            vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connected(state) }));
+            renderBar();
+
+            const button = screen.getByRole('button', { name });
+            expect(button).toHaveAttribute('aria-pressed', pressed);
+            expect(button).toHaveAttribute('title', name);
+            expect(button).toBeEnabled();
+            expect(button.querySelector(`svg.${icon}`)).not.toBeNull();
+        });
+
+        it('turns the camera on and off from the bar', async () => {
+            const value = voiceValue({ call: connected() });
+            vi.mocked(useVoice).mockReturnValue(value);
+            renderBar();
+
+            await userEvent.click(screen.getByRole('button', { name: 'Activar cámara' }));
+
+            expect(value.toggleCamera).toHaveBeenCalledTimes(1);
+            expect(value.toggleMute).not.toHaveBeenCalled();
+        });
+
+        it('waits while the camera is being turned on or off', () => {
+            vi.mocked(useVoice).mockReturnValue(voiceValue({ call: connected({ cameraPending: true }) }));
+            renderBar();
+
+            const button = screen.getByRole('button', { name: 'Activar cámara' });
+            expect(button).toBeDisabled();
+            expect(button).toHaveAttribute('aria-busy', 'true');
+        });
+
+        it('waits for a join in progress', () => {
+            vi.mocked(useVoice).mockReturnValue(
+                voiceValue({ call: connected(), attempt: { status: 'connecting', channel: juegos } }),
+            );
+            renderBar();
+
+            expect(screen.getByRole('button', { name: 'Activar cámara' })).toBeDisabled();
+        });
+
+        it('is blocked, with the reason, while muted by a moderator (ADR-0020)', () => {
+            vi.mocked(useVoice).mockReturnValue(
+                voiceValue({ call: connected({ muted: true, serverMuted: true, serverMutedUntil: until }) }),
+            );
+            renderBar();
+
+            const button = screen.getByRole('button', { name: 'Activar cámara' });
+            expect(button).toBeDisabled();
+            expect(button).toHaveAccessibleDescription(VOICE_TEXTS.serverMutedUntil(formatMutedUntil(until)));
+        });
+
+        it('has no camera button without a call', () => {
+            vi.mocked(useVoice).mockReturnValue(voiceValue());
+            renderBar();
+
+            expect(screen.queryByRole('button', { name: /cámara/ })).not.toBeInTheDocument();
+        });
     });
 });
