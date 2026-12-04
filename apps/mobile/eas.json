@@ -13,7 +13,8 @@
         "EXPO_PUBLIC_API_URL": "https://api.discordia-g16.me",
         "EXPO_PUBLIC_WS_URL": "wss://api.discordia-g16.me/api/v1/ws",
         "EXPO_PUBLIC_WEB_URL": "https://discordia-g16.me",
-        "EXPO_PUBLIC_API_TIMEOUT_MS": "10000"
+        "EXPO_PUBLIC_API_TIMEOUT_MS": "10000",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "20937789591-jk4le4hnon88nc9acdktta3o61bc3bb7.apps.googleusercontent.com"
       }
     }
   }
