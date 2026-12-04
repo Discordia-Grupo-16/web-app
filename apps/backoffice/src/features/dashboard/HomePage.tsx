@@ -20,6 +20,10 @@ export const HomePage = () => {
                     <h2 className="font-bold text-white">Servidores</h2>
                     <p className="mt-1 text-sm text-discord-muted">Buscar y filtrar servidores de la plataforma.</p>
                 </Link>
+                <Link to="/incidents" className={`${cardClass} block hover:bg-white/5`}>
+                    <h2 className="font-bold text-white">Incidentes</h2>
+                    <p className="mt-1 text-sm text-discord-muted">Ver y administrar incidentes de la plataforma.</p>
+                </Link>
             </div>
         </div>
     );

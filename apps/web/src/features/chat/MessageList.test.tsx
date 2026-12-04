@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PublicProfilesProvider, type ChatMessage, type PublicProfileSource } from '@discordia/core';
+import { PublicProfilesProvider, type ChatMessage, type PendingMessage, type PublicProfileSource } from '@discordia/core';
 import type { PublicUser, User } from '@discordia/api';
 import { ProfileViewerContext } from '@/shared/profile/ProfileViewerContext';
 import { MessageList } from './MessageList';
@@ -30,6 +30,7 @@ const renderList = (
         canManageMessages?: boolean;
         onDelete?: (messageId: string) => Promise<void>;
         onReportMessage?: (message: ChatMessage) => void;
+        pending?: PendingMessage[];
     } = {},
 ) => {
     const openProfile = vi.fn();
@@ -46,7 +47,7 @@ const renderList = (
                     channelName="general"
                     topic={null}
                     messages={messages}
-                    pending={[]}
+                    pending={overrides.pending ?? []}
                     currentUser={me}
                     canRetry
                     onRetry={vi.fn()}
@@ -140,6 +141,21 @@ describe('MessageList authors', () => {
 });
 
 describe('MessageList loading and error states', () => {
+    it('shows why a banned-word message failed without offering a retry', () => {
+        renderList([], {}, undefined, {
+            pending: [{
+                clientMessageId: 'pending-1',
+                channelId: 'c1',
+                content: 'palabra prohibida',
+                status: 'failed',
+                errorCode: 'BANNED_WORD',
+            }],
+        });
+
+        expect(screen.getByText('Tu mensaje contiene una palabra prohibida en este servidor.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
     it('shows a spinner while history is loading', () => {
         renderList([], {}, undefined, { historyLoaded: false });
         expect(document.querySelector('.animate-spin')).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { MessageAttachment, MessagesService, RealtimeClient } from '@discordia/api';
 import { chatReducer, initialChatState, type ChatMessage } from './chatStore';
-import { rejectionMessage } from './errorMessages';
+import { isRetryable, rejectionMessage } from './errorMessages';
 import {
     DEFAULT_MAX_LENGTH,
     type RealtimeContextValue,
@@ -333,7 +333,7 @@ export const useRealtimeController = ({
     const retry = useCallback(
         (clientMessageId: string) => {
             const message = stateRef.current.pending[clientMessageId];
-            if (!message || message.status !== 'failed') return;
+            if (!message || message.status !== 'failed' || !isRetryable(message.errorCode)) return;
             dispatch({ type: 'resent', clientMessageId });
             // Same clientMessageId: if the first attempt was actually persisted, the server answers with the existing ack.
             transmit(clientMessageId, message.channelId, message.content, message.attachments);
@@ -473,6 +473,16 @@ export const useRealtimeController = ({
         [client],
     );
 
+    const onPresence = useCallback<RealtimeContextValue['onPresence']>(
+        (handler) => (client ? client.on('presence', handler) : () => {}),
+        [client],
+    );
+
+    const sendActivity = useCallback<RealtimeContextValue['sendActivity']>(
+        (idle) => client?.sendActivity(idle),
+        [client],
+    );
+
     const onMessageCreated = useCallback<RealtimeContextValue['onMessageCreated']>(
         (handler) => (client ? client.on('messageCreated', handler) : () => {}),
         [client],
@@ -504,12 +514,12 @@ export const useRealtimeController = ({
         () => ({
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onPresence, sendActivity, onReconnect,
         }),
         [
             status, state, maxLength, send, retry, discard, lastRejected, clearRejected, editMessage, deleteMessage,
             setReaction, loadHistory, retryHistory, loadMoreHistory, onInvalidate, onMessageCreated, onReadStateUpdated,
-            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onReconnect,
+            onMention, onNotificationSettingsUpdated, onVoiceParticipants, onPresence, sendActivity, onReconnect,
         ],
     );
 

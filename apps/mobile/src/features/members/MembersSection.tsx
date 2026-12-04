@@ -9,9 +9,11 @@ import {
   useAuth,
   useMuteStatus,
   usePublicProfiles,
+  type PresenceMap,
   type HierarchyActor,
 } from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
+import { MemberAvatar } from './MemberAvatar';
 import { BanMemberDialog } from './BanMemberDialog';
 import { KickMemberDialog } from './KickMemberDialog';
 import { MemberRolesModal } from './MemberRolesModal';
@@ -20,6 +22,8 @@ import { MuteMemberDialog } from './MuteMemberDialog';
 interface MembersSectionProps {
   serverId: string;
   members: ServerMember[];
+  /** Status of who is not offline (SCRUM-27). Null or absent: not known yet, no dot is drawn. */
+  presence?: PresenceMap | null;
   roles: Role[];
   ownerId: string | undefined;
   canManage: boolean;
@@ -71,6 +75,7 @@ function MuteButton({
 export function MembersSection({
   serverId,
   members,
+  presence,
   roles,
   ownerId,
   canManage,
@@ -95,7 +100,8 @@ export function MembersSection({
   // `community` only returns ids: the names are `identity`'s, resolved in one request.
   const profiles = usePublicProfiles(members.map(member => member.user_id));
 
-  const nameOf = (userId: string) => authorView(userId, user, profiles.get(userId)).name;
+  const viewOf = (userId: string) => authorView(userId, user, profiles.get(userId));
+  const nameOf = (userId: string) => viewOf(userId).name;
 
   const editingMember = members.find(m => m.user_id === editing);
   const mutingMember = members.find(m => m.user_id === muting);
@@ -137,12 +143,18 @@ export function MembersSection({
                 toque. */}
             <TouchableOpacity
               onPress={() =>
-                router.push({ pathname: '/user/[userId]', params: { userId: user_id } })
+                // The server goes along so the profile can say whether the member is online.
+                router.push({ pathname: '/user/[userId]', params: { userId: user_id, serverId } })
               }
               className="min-w-0"
             >
               {/* Primera línea: el nombre se trunca solo si es muy largo; el rol no se corta. */}
               <View className="flex-row items-center">
+                <MemberAvatar
+                  name={nameOf(user_id)}
+                  avatarUrl={viewOf(user_id).avatarUrl}
+                  status={presence ? (presence.get(user_id) ?? 'offline') : null}
+                />
                 {isOwner && (
                   <Text
                     className="text-[#faa61a] text-sm mr-1"
