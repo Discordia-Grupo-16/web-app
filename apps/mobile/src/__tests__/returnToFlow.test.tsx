@@ -12,12 +12,23 @@ import { InviteScreen } from '@/features/invitations';
 jest.mock('@/shared/api', () => ({
   authService: { login: jest.fn(), register: jest.fn() },
   invitationsService: { joinServer: jest.fn() },
+  readStatesService: {
+    getUnread: jest.fn(async () => []),
+    markRead: jest.fn(),
+    markAllRead: jest.fn(async () => []),
+  },
+  publicIncidentService: {
+    listOpenIncidents: jest.fn(async () => ({ data: [], meta: { total: 0, limit: 2, offset: 0 } })),
+  },
 }));
 jest.mock('@/features/chat', () => ({
   RealtimeProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock('@/features/profile', () => ({ ProfileButton: () => null }));
 jest.mock('@/features/ownership', () => ({ IncomingTransferBanner: () => null }));
+jest.mock('@/features/incidents/IncidentBanner', () => ({
+  IncidentBanner: () => null,
+}));
 jest.mock('@/features/voice', () => ({
   VoiceProvider: ({ children }: { children: React.ReactNode }) => children,
   VoiceBar: () => null,

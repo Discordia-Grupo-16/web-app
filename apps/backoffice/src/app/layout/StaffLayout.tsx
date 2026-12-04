@@ -32,6 +32,9 @@ export const StaffLayout = () => {
                     <NavLink to="/servers" className={navLinkClass}>
                         Servidores
                     </NavLink>
+                    <NavLink to="/incidents" className={navLinkClass}>
+                        Incidentes
+                    </NavLink>
                 </nav>
             </aside>
 

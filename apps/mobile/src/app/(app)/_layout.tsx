@@ -7,6 +7,7 @@ import { ProfileButton } from '@/features/profile';
 import { RealtimeProvider } from '@/features/chat';
 import { buildAuthHref, LOGIN_ROUTE } from '@/features/auth';
 import { IncomingTransferBanner } from '@/features/ownership';
+import { IncidentBanner } from '@/features/incidents/IncidentBanner';
 import { VoiceBar, VoiceProvider } from '@/features/voice';
 import { notificationSettingsService, readStatesService } from '@/shared/api';
 import { ActivityBoundary } from '@/shared/ui/ActivityBoundary';
@@ -49,6 +50,7 @@ export default function AppLayout() {
             <ActivityBoundary>
               {/* On top of every screen with a session, like the web: a transfer waits wherever the user is. */}
               <IncomingTransferBanner />
+              <IncidentBanner />
               <Stack
                 screenOptions={{
                   headerStyle: { backgroundColor: '#2f3136' },

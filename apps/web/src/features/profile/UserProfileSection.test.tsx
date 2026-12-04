@@ -6,6 +6,7 @@ import { presenceService, userService } from '@/shared/api';
 
 const signOut = vi.fn();
 const updateUser = vi.fn();
+const onOpenPlatformStatus = vi.fn();
 const mockUser = { id: '1', name: 'Milton', avatarUrl: null };
 
 vi.mock('@discordia/core', async (importOriginal) => ({
@@ -37,7 +38,7 @@ describe('UserProfileSection', () => {
     });
 
     it('obtiene el perfil al montar el componente', async () => {
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={vi.fn()} />);
 
         await waitFor(() => {
             expect(getOwnProfile).toHaveBeenCalled();
@@ -50,7 +51,7 @@ describe('UserProfileSection', () => {
     });
 
     it('abre el popup del perfil al hacer clic en la sección y permite cerrar sesión', async () => {
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={vi.fn()} />);
         const user = userEvent.setup();
 
         const logoutButton = screen.getByTitle('Cerrar sesión');
@@ -64,7 +65,7 @@ describe('UserProfileSection', () => {
     });
 
     it('fija "No molestar" desde el perfil y lo recuerda al volver a montar', async () => {
-        const { unmount } = render(<UserProfileSection />);
+        const { unmount } = render(<UserProfileSection onOpenPlatformStatus={onOpenPlatformStatus} />);
         const user = userEvent.setup();
 
         await user.click(screen.getByText('Milton'));
@@ -74,12 +75,12 @@ describe('UserProfileSection', () => {
         await waitFor(() => expect(screen.getByRole('radio', { name: 'No molestar' })).toBeChecked());
 
         unmount();
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={onOpenPlatformStatus} />);
         expect(screen.getByRole('img', { name: 'No molestar' })).toBeInTheDocument();
     });
 
     it('muestra "Invisible" y vuelve al automático con "En línea"', async () => {
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={onOpenPlatformStatus} />);
         const user = userEvent.setup();
         await user.click(screen.getByText('Milton'));
 
@@ -93,7 +94,7 @@ describe('UserProfileSection', () => {
 
     it('avisa si no se pudo cambiar el estado y deja el anterior', async () => {
         vi.mocked(presenceService.setManual).mockRejectedValue(new Error('chat down'));
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={onOpenPlatformStatus} />);
         const user = userEvent.setup();
         await user.click(screen.getByText('Milton'));
 
@@ -108,7 +109,7 @@ describe('UserProfileSection', () => {
         getOwnProfile.mockRejectedValue(new Error('Network Error') as never);
         const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
 
-        render(<UserProfileSection />);
+        render(<UserProfileSection onOpenPlatformStatus={vi.fn()} />);
 
         await waitFor(() => {
             expect(getOwnProfile).toHaveBeenCalled();

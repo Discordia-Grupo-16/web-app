@@ -3,7 +3,7 @@ import { useAuth, type ManualPresenceState } from "@discordia/core";
 import { PresenceDot } from "@/shared/ui/PresenceDot";
 import { PresenceSelector } from "./PresenceSelector";
 
-export const ProfilePopup = ({ user, presence, onClose, onEditProfile, onOpenSecurity }: { user: User; presence: ManualPresenceState; onClose: () => void; onEditProfile: () => void; onOpenSecurity?: () => void }) => {
+export const ProfilePopup = ({ user, presence, onClose, onEditProfile, onOpenSecurity, onOpenPlatformStatus }: { user: User; presence: ManualPresenceState; onClose: () => void; onEditProfile: () => void; onOpenSecurity?: () => void; onOpenPlatformStatus: () => void }) => {
     const { signOut } = useAuth();
 
     return (
@@ -104,6 +104,15 @@ export const ProfilePopup = ({ user, presence, onClose, onEditProfile, onOpenSec
                             Seguridad
                         </button>
                     )}
+
+                    <button
+                        type="button"
+                        onClick={onOpenPlatformStatus}
+                        className="mt-2 w-full py-2 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer"
+                        style={{ background: 'rgba(114,137,218,0.15)', color: '#7289da', border: '1px solid rgba(114,137,218,0.25)' }}
+                    >
+                        Estado de la plataforma
+                    </button>
 
                     {/* Without a token ProtectedRoute redirects to the login, so no manual navigation. */}
                     <button

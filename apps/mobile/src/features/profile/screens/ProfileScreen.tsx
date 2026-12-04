@@ -12,7 +12,7 @@ import { PresenceDot } from '@/shared/ui/PresenceDot';
 
 // The manual status is what the phone remembered (`chat` has no endpoint to read it back), and it
 // is read from storage before the selector is drawn, so it starts on the right option.
-export function ProfileScreen() {
+export function ProfileScreen({ onOpenPlatformStatus }: { onOpenPlatformStatus: () => void }) {
     const { user } = useAuth();
     const userId = user?.id;
     const [initial, setInitial] = useState<ManualPresence | undefined>(undefined);
@@ -36,10 +36,10 @@ export function ProfileScreen() {
             </View>
         );
     }
-    return <ProfileContent user={user} initial={initial} />;
+    return <ProfileContent user={user} initial={initial} onOpenPlatformStatus={onOpenPlatformStatus} />;
 }
 
-function ProfileContent({ user, initial }: { user: User; initial: ManualPresence }) {
+function ProfileContent({ user, initial, onOpenPlatformStatus }: { user: User; initial: ManualPresence; onOpenPlatformStatus: () => void }) {
     const { signOut } = useAuth();
     const router = useRouter();
     const [securityOpen, setSecurityOpen] = useState(false);
@@ -151,6 +151,15 @@ function ProfileContent({ user, initial }: { user: User; initial: ManualPresence
                         >
                             <Text className="text-[#7289da] font-bold text-sm">
                                 Seguridad
+                            </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={onOpenPlatformStatus}
+                            className="w-full py-2.5 rounded-lg border border-[#7289da]/40 bg-[#7289da]/15 items-center mt-3"
+                        >
+                            <Text className="text-[#7289da] font-bold text-sm">
+                                Estado de la plataforma
                             </Text>
                         </TouchableOpacity>
 

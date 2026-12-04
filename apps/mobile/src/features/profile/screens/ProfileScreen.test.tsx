@@ -6,6 +6,7 @@ import { ProfileScreen } from './ProfileScreen';
 
 const mockPush = jest.fn();
 const mockSignOut = jest.fn();
+const mockOpenPlatformStatus = jest.fn();
 
 let mockUser: User | null = null;
 
@@ -37,7 +38,7 @@ const baseUser: User = {
 const renderScreen = async (user: User | null = baseUser) => {
   mockUser = user;
   const actor = userEvent.setup();
-  await render(<ProfileScreen />);
+  await render(<ProfileScreen onOpenPlatformStatus={mockOpenPlatformStatus} />);
   return { user: actor };
 };
 
@@ -79,6 +80,13 @@ describe('ProfileScreen', () => {
     expect(mockSignOut).toHaveBeenCalled();
   });
 
+  it('abre el estado de la plataforma desde el perfil', async () => {
+    const { user } = await renderScreen();
+
+    await user.press(screen.getByText('Estado de la plataforma'));
+
+    expect(mockOpenPlatformStatus).toHaveBeenCalledTimes(1);
+  });
   describe('estado de actividad (SCRUM-27, CA3)', () => {
     it('muestra "En línea" y la opción automática marcada cuando nunca eligió otro', async () => {
       await renderScreen();

@@ -1,5 +1,5 @@
 import type { AxiosInstance, GenericAbortSignal } from 'axios';
-import type { AdminUser, AdminUserListResponse, ListAdminUsersParams, AdminServer, AdminServerListResponse, AdminServerListQuery } from './types';
+import type { AdminUser, AdminUserListResponse, ListAdminUsersParams, AdminServer, AdminServerListResponse, AdminServerListQuery, Incident, IncidentListResponse, CreateIncidentRequest } from './types';
 
 // Drops what carries no filter: undefined keys and a blank search. The backend treats a blank
 // search as "no filter" too, but not sending it keeps the URL and the request log clean.
@@ -62,4 +62,27 @@ export const createAdminServerService = (apiClient: AxiosInstance) => ({
     async deleteServer(serverId: string): Promise<void> {
         await apiClient.delete(`/api/v1/admin/servers/${serverId}`);
     }
+});
+
+export const createIncidentService = (apiClient: AxiosInstance) => ({
+    async listIncidents(params: { limit?: number; offset?: number } = {}, signal?: GenericAbortSignal): Promise<IncidentListResponse> {
+        const { data } = await apiClient.get<IncidentListResponse>('/api/v1/incidents/admin', { params, signal });
+        return data;
+    },
+    async createIncident(body: CreateIncidentRequest): Promise<Incident> {
+        const { data } = await apiClient.post<{ data: Incident }>('/api/v1/incidents', body);
+        return data.data;
+    },
+    async resolveIncident(incidentId: string): Promise<Incident> {
+        const { data } = await apiClient.delete<{ data: Incident }>(`/api/v1/incidents/${incidentId}`);
+        return data.data;
+    },
+});
+
+/** Public incident feed for signed-in platform users. */
+export const createPublicIncidentService = (apiClient: AxiosInstance) => ({
+    async listOpenIncidents(params: { limit?: number; offset?: number } = {}, signal?: GenericAbortSignal): Promise<IncidentListResponse> {
+        const { data } = await apiClient.get<IncidentListResponse>('/api/v1/incidents', { params, signal });
+        return data;
+    },
 });

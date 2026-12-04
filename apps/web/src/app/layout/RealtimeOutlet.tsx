@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import { NotificationSettingsProvider, UnreadProvider, useIdleDetector } from '@discordia/core';
 import { RealtimeProvider } from '@/features/chat';
 import { IncomingTransferBanner } from '@/features/ownership';
+import { IncidentBanner } from '@/features/incidents/IncidentBanner';
 import { VoiceProvider } from '@/features/voice';
 import { notificationSettingsService, readStatesService } from '@/shared/api';
 import { PRESENCE_IDLE_MINUTES } from '@/shared/config/env';
@@ -26,6 +27,7 @@ export const RealtimeOutlet = () => (
                 <VoiceProvider>
                     <div className="flex flex-col h-screen">
                         <IncomingTransferBanner />
+                        <IncidentBanner />
                         <div className="flex-1 min-h-0 overflow-auto">
                             <Outlet />
                         </div>

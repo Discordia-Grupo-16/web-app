@@ -5,6 +5,7 @@ import type { User } from '@discordia/api';
 import { ProfilePopup } from './ProfilePopup';
 
 const signOut = vi.fn();
+const onOpenPlatformStatus = vi.fn();
 
 // The popup now reads signOut from the auth context, which these tests do not provide.
 vi.mock('@discordia/core', async (importOriginal) => ({
@@ -31,6 +32,7 @@ describe('ProfilePopup', () => {
                 user={mockUser}
                 onClose={vi.fn()}
                 onEditProfile={vi.fn()}
+                onOpenPlatformStatus={onOpenPlatformStatus}
             />
         );
 
@@ -53,6 +55,7 @@ describe('ProfilePopup', () => {
                 user={mockUser}
                 onClose={onClose}
                 onEditProfile={onEditProfile}
+                onOpenPlatformStatus={onOpenPlatformStatus}
             />
         );
 
@@ -64,10 +67,18 @@ describe('ProfilePopup', () => {
     });
 
     it('muestra "Cerrar sesión" y cierra la sesión al hacer clic', async () => {
-        render(<ProfilePopup presence={presence} user={mockUser} onClose={vi.fn()} onEditProfile={vi.fn()} />);
+        render(<ProfilePopup presence={presence} user={mockUser} onClose={vi.fn()} onEditProfile={vi.fn()} onOpenPlatformStatus={onOpenPlatformStatus} />);
 
         await userEvent.setup().click(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
         expect(signOut).toHaveBeenCalledOnce();
+    });
+
+    it('abre el estado de la plataforma desde el perfil', async () => {
+        render(<ProfilePopup presence={presence} user={mockUser} onClose={vi.fn()} onEditProfile={vi.fn()} onOpenPlatformStatus={onOpenPlatformStatus} />);
+
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Estado de la plataforma' }));
+
+        expect(onOpenPlatformStatus).toHaveBeenCalledOnce();
     });
 });
