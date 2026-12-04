@@ -193,6 +193,7 @@ export interface NotificationSettingsUpdatedFrame {
 export type RealtimeErrorCode =
     | 'CHANNEL_NOT_FOUND'
     | 'FORBIDDEN'
+    | 'BANNED_WORD'
     | 'MUTED'
     | 'EMPTY_MESSAGE'
     | 'MESSAGE_TOO_LONG'

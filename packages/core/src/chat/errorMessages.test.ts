@@ -20,6 +20,18 @@ describe('editErrorText', () => {
         expect(editErrorText(httpError(status))).toBe(text);
     });
 
+    it('explains a banned-word rejection without changing other HTTP 400 errors', () => {
+        const bannedWordError = Object.assign(new Error('http'), {
+            response: { status: 400, data: { detail: 'el mensaje contiene una palabra prohibida en este servidor' } },
+        });
+        const otherBadRequest = Object.assign(new Error('http'), {
+            response: { status: 400, data: { detail: 'un mensaje puede mencionar como máximo a 20 usuarios y 5 roles distintos' } },
+        });
+
+        expect(editErrorText(bannedWordError)).toBe('Tu mensaje contiene una palabra prohibida en este servidor.');
+        expect(editErrorText(otherBadRequest)).toBe('El mensaje no es válido.');
+    });
+
     it('falls back to the generic text when there is no HTTP answer (network down) or no error at all', () => {
         expect(editErrorText(new Error('Network Error'))).toBe('No se pudo editar el mensaje.');
         expect(editErrorText(null)).toBe('No se pudo editar el mensaje.');
