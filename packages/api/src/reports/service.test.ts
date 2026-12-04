@@ -23,6 +23,7 @@ const snapshot: ReportSnapshot = {
     status: 'invalid',
     authorId: null,
     content: null,
+    attachments: [],
     createdAt: null,
     editedAt: null,
     deletedAt: null,

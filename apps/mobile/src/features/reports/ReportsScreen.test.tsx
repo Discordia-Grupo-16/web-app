@@ -27,7 +27,7 @@ const messageGroup: ReportGroupView = {
   authorId: 'marcos',
   count: 2,
   lastReportedAt: '2026-12-01T12:00:00Z',
-  versions: [{ content: 'Ese libro es para idiotas', editedAt: null, deletedAt: null, reports: [entry('r1', 'Insulta a todos')] }],
+  versions: [{ content: 'Ese libro es para idiotas', attachments: [], editedAt: null, deletedAt: null, reports: [entry('r1', 'Insulta a todos')] }],
   notFound: [entry('r2', 'Armado a mano')],
   uncaptured: [],
 };
@@ -63,12 +63,24 @@ describe('ReportsScreen', () => {
   it('shows the mentions of the reported message by name, never as the raw mark', async () => {
     const withMentions: ReportGroupView = {
       ...messageGroup,
-      versions: [{ content: '<@11111111-1111-4111-8111-111111111111> holaaa <@&33333333-3333-4333-8333-333333333333>', editedAt: null, deletedAt: null, reports: [entry('r1', 'Spam')] }],
+      versions: [{ content: '<@11111111-1111-4111-8111-111111111111> holaaa <@&33333333-3333-4333-8333-333333333333>', attachments: [], editedAt: null, deletedAt: null, reports: [entry('r1', 'Spam')] }],
     };
     await renderScreen(reports({ groups: [withMentions] }));
 
     expect(screen.getByText('@Ana holaaa @Moderador')).toBeOnTheScreen();
     expect(screen.queryByText(/<@/)).toBeNull();
+  });
+
+  it('shows the attachments of a message that is only an attachment', async () => {
+    const pdf = { url: 'https://res.cloudinary.com/demo/raw/upload/reglas.pdf', filename: 'reglas.pdf', contentType: 'application/pdf' };
+    const onlyFile: ReportGroupView = {
+      ...messageGroup,
+      versions: [{ content: '', attachments: [pdf], editedAt: null, deletedAt: null, reports: [entry('r1', 'Spam')] }],
+    };
+    await renderScreen(reports({ groups: [onlyFile] }));
+
+    expect(screen.getByLabelText('reglas.pdf')).toBeOnTheScreen();
+    expect(screen.getByText(/reglas\.pdf/)).toBeOnTheScreen();
   });
 
   it('reviews a group without asking for confirmation', async () => {

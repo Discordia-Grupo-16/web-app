@@ -11,6 +11,7 @@ import {
   type ReportSource,
   type ReportTarget,
 } from '@discordia/core';
+import { ReportAttachments } from './ReportAttachments';
 import { KeyboardAvoidingView } from '@/shared/ui/keyboard';
 
 interface Props {
@@ -102,9 +103,10 @@ export function ReportSheet({ source, target, targetName, serverName, newClientR
                     <Text className="text-[#8e9297]"> · {formatTime(target.createdAt)}</Text>
                   )}
                 </Text>
-                {target.type === 'message' && (
+                {target.type === 'message' && target.content !== '' && (
                   <Text className="text-[#dcddde] text-sm mt-1">{mentionsAsText(target.content, mentionNames)}</Text>
                 )}
+                {target.type === 'message' && <ReportAttachments attachments={target.attachments} />}
               </View>
 
               <Text className="text-[#b9bbbe] text-xs font-semibold uppercase tracking-widest mb-2">

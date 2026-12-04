@@ -1,3 +1,5 @@
+import type { MessageAttachment } from '../messages/types';
+
 /** What is reported: a message or a member (ADR-0021). */
 export type ReportTargetType = 'message' | 'user';
 
@@ -75,6 +77,11 @@ export interface ReportSnapshot {
     status: 'captured' | 'invalid';
     authorId: string | null;
     content: string | null;
+    /**
+     * The message's attachments: their Cloudinary URL, name and type, not the files (SCRUM-48). A
+     * message can be only an attachment. Empty when it had none, or invalid.
+     */
+    attachments: MessageAttachment[];
     createdAt: string | null;
     /** The last edit at capture time; null: never edited. Same value, same version. */
     editedAt: string | null;

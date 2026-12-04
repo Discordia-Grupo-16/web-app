@@ -11,6 +11,7 @@ import {
     type ReportSource,
     type ReportTarget,
 } from '@discordia/core';
+import { ReportAttachments } from './ReportAttachments';
 
 interface ReportDialogProps {
     source: ReportSource;
@@ -139,12 +140,13 @@ export const ReportDialog = ({
                                     <span style={{ color: '#8e9297' }}> · {formatTime(target.createdAt)}</span>
                                 )}
                             </div>
-                            {target.type === 'message' && (
+                            {target.type === 'message' && target.content && (
                                 /* Content comes from other users: always rendered as text, never as HTML. */
                                 <p className="mt-1 whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
                                     {mentionsAsText(target.content, mentionNames)}
                                 </p>
                             )}
+                            {target.type === 'message' && <ReportAttachments attachments={target.attachments} />}
                         </div>
 
                         <div className="flex flex-col gap-1">

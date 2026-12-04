@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { REPORT_TEXTS, mentionsAsText, type MentionNames, type ReportEntryView, type ReportGroupView } from '@discordia/core';
+import { ReportAttachments } from './ReportAttachments';
 
 export interface ReportPerson {
     name: string;
@@ -114,9 +115,12 @@ export const ReportGroupCard = ({
                             label={`${index === 0 ? REPORT_TEXTS.originalVersion : REPORT_TEXTS.editedVersion} · ${REPORT_TEXTS.count(version.reports.length)}`}
                         >
                             {/* Content comes from other users: always rendered as text, never as HTML. */}
-                            <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
-                                {mentionsAsText(version.content, mentionNames)}
-                            </p>
+                            {version.content && (
+                                <p className="text-sm whitespace-pre-wrap break-words" style={{ color: '#dcddde' }}>
+                                    {mentionsAsText(version.content, mentionNames)}
+                                </p>
+                            )}
+                            <ReportAttachments attachments={version.attachments} />
                             {version.deletedAt && (
                                 <p className="text-xs mt-1" style={{ color: '#8e9297' }}>
                                     {REPORT_TEXTS.deletedVersion}

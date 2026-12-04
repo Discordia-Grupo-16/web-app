@@ -32,6 +32,7 @@ const snapshot = (reportId: string, messageId: string): ReportSnapshot => ({
     status: 'captured',
     authorId: 'author',
     content: 'Insulta a todos',
+    attachments: [],
     createdAt: '2026-12-01T10:00:00Z',
     editedAt: null,
     deletedAt: null,

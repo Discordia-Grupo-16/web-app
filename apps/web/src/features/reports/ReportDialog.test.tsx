@@ -84,6 +84,13 @@ describe('ReportDialog', () => {
         expect(screen.queryByText(/<@/)).not.toBeInTheDocument();
     });
 
+    it('shows the attachments of a message that is only an attachment', async () => {
+        const pdf = { url: 'https://res.cloudinary.com/demo/raw/upload/reglas.pdf', filename: 'reglas.pdf', contentType: 'application/pdf' };
+        renderDialog(fakeSource(), { ...message, content: '', attachments: [pdf] });
+
+        expect(await screen.findByRole('link', { name: /reglas\.pdf/ })).toHaveAttribute('href', pdf.url);
+    });
+
     it('a member report names the member', async () => {
         renderDialog(fakeSource(), member);
 
