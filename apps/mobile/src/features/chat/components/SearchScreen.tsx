@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { authorView, useAuth, usePublicProfiles, useSearchMessages } from '@discordia/core';
+import type { Role, ServerMember } from '@discordia/api';
+import { authorView, splitMentions, useAuth, useMentionDirectory, usePublicProfiles, useSearchMessages } from '@discordia/core';
 import { membersService, messagesService } from '@/shared/api';
+import { MessageContent } from './MessageContent';
 
 interface SearchScreenProps {
   serverId: string;
   onClose: () => void;
+  /** The members and roles of the server: the names of the mention marks in the results (SCRUM-47). */
+  members?: ServerMember[];
+  roles?: Role[];
 }
+
+const NO_MEMBERS: ServerMember[] = [];
+const NO_ROLES: Role[] = [];
 
 const AVATAR_COLORS = ['#7289da', '#43b581', '#faa61a', '#f47fff', '#f04747', '#00b0f4', '#747f8d', '#e67e22'];
 
@@ -17,7 +25,7 @@ const avatarColor = (id: string): string => {
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 };
 
-export const SearchScreen = ({ serverId, onClose }: SearchScreenProps) => {
+export const SearchScreen = ({ serverId, onClose, members = NO_MEMBERS, roles = NO_ROLES }: SearchScreenProps) => {
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [authorFilter, setAuthorFilter] = useState('');
@@ -36,6 +44,17 @@ export const SearchScreen = ({ serverId, onClose }: SearchScreenProps) => {
     [memberIds, state.results, user?.id],
   );
   const profiles = usePublicProfiles(profileIds);
+
+  // A result can mention someone who is no longer a member: their name is asked for too.
+  const mentionedIds = useMemo(
+    () => [
+      ...new Set(
+        state.results.flatMap((m) => splitMentions(m.content, m.mentions).flatMap((s) => (s.kind === 'user' ? [s.id] : []))),
+      ),
+    ],
+    [state.results],
+  );
+  const { names } = useMentionDirectory(members, roles, user, mentionedIds);
 
   const handleSearch = () => {
     if (!query.trim() && !authorFilter) return;
@@ -219,7 +238,9 @@ export const SearchScreen = ({ serverId, onClose }: SearchScreenProps) => {
                       <Text className="text-xs ml-1" style={{ color: '#72767d' }}> (editado)</Text>
                     )}
                   </View>
-                  <Text className="text-sm text-[#dcddde]">{msg.content}</Text>
+                  <Text className="text-sm text-[#dcddde]">
+                    <MessageContent content={msg.content} mentions={msg.mentions} names={names} />
+                  </Text>
                 </View>
               </View>
             );
