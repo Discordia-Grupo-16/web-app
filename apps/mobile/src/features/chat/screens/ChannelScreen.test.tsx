@@ -21,10 +21,11 @@ jest.mock('@/shared/hooks/useLiveRefresh', () => ({
   },
 }));
 jest.mock('@/shared/hooks/useScreenVisible', () => ({ useScreenVisible: () => mockVisible }));
-jest.mock('../components/ChatScreen', () => ({ ChatScreen: () => <MockText>chat</MockText> }));
 jest.mock('../components/SearchScreen', () => ({
   SearchScreen: ({ members, roles }: { members?: unknown[]; roles?: unknown[] }) => (
     <MockText>{`búsqueda con ${members?.length ?? 0} miembros y ${roles?.length ?? 0} roles`}</MockText>
+  ),
+}));
 jest.mock('../components/ChatScreen', () => ({
   ChatScreen: ({ canSendMessages, mutedUntil }: { canSendMessages: boolean; mutedUntil?: string | null }) => (
     <>
@@ -184,7 +185,7 @@ describe('ChannelScreen and the search', () => {
   // The results carry the same mention marks as the chat: without the members and roles of the
   // server they could not be shown by name (SCRUM-47).
   it('gives the search the members and roles it got from the route', async () => {
-    const members = [{ user_id: 'u1', joined_at: '2026-10-01T00:00:00Z', roles: [] }];
+    const members = [{ user_id: 'u1', joined_at: '2026-10-01T00:00:00Z', roles: [], muted_until: null }];
     const roles = [{ id: 'r1', server_id: 'srv', name: 'Mods', is_default: false, permissions: 0, permission_names: [], position: 1, created_at: '2026-10-01T00:00:00Z' }];
     const view = await render(
       <UnreadContext.Provider value={{ state: { byChannel: {} }, setActiveChannel, markAllRead: jest.fn() }}>

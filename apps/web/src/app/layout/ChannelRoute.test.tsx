@@ -141,7 +141,7 @@ describe('ChannelRoute and the search', () => {
     // The results carry the same mention marks as the chat: without the members and roles of the
     // server they could not be shown by name (SCRUM-47).
     it('gives the search the members and roles of the server', async () => {
-        vi.mocked(membersService.listMembers).mockResolvedValue([{ user_id: 'u1', joined_at: '2026-10-01T00:00:00Z', roles: [] }]);
+        vi.mocked(membersService.listMembers).mockResolvedValue([{ user_id: 'u1', joined_at: '2026-10-01T00:00:00Z', roles: [], muted_until: null }]);
         vi.mocked(rolesService.listRoles).mockResolvedValue([
             { id: 'r1', server_id: 'srv', name: 'Mods', is_default: false, permissions: 0, permission_names: [], position: 1, created_at: '2026-10-01T00:00:00Z' },
         ]);
