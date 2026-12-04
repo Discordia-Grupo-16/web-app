@@ -130,6 +130,17 @@ actualiza un paquete con código nativo, se tocan plugins o permisos en `app.jso
 versión de Expo. Si después de un `git pull` solo cambió código de `src/`, alcanza con
 `npm run dev:mobile`.
 
+Si cambió `app.json` (plugins o permisos), antes hay que regenerar la carpeta `android/`:
+`npm run android` reutiliza la que ya existe y no toma el cambio. Por ejemplo, un permiso nuevo
+queda afuera y el celular lo da por bloqueado sin mostrar el diálogo. La carpeta está en
+`.gitignore` y se genera entera desde `app.json`, así que se puede borrar sin perder nada:
+
+```bash
+cd apps/mobile
+npx expo prebuild --platform android --clean
+npm run android
+```
+
 #### Voz con el stack local
 Para que el celular se conecte al LiveKit local, el `.env` de `chat-and-real-time` tiene que tener:
 
@@ -298,8 +309,8 @@ Los packages se parten por capa:
 | Package | Qué tiene | Depende de |
 | --- | --- | --- |
 | `@discordia/api` | TypeScript puro, sin React: cliente HTTP con refresh de sesión, endpoints y tipos por recurso (`auth/`, `users/`, `servers/`, `channels/`, `roles/`, `invitations/`, `ownership/`, `voice/`), cliente WebSocket y protocolo (`realtime/`) | `axios` |
-| `@discordia/core` | Lógica React compartida: sesión (`AuthProvider`, `useAuth`), validaciones de formularios, el chat (`chatStore`, `useRealtimeController`, `useChannelMessages`, textos de error) la voz (`useVoiceController`, la lista de la llamada y sus textos) y la transferencia de propiedad (`ownership/`: los hooks del owner y del destinatario, el clasificador de errores y sus textos) | `@discordia/api`, `react` |
-| `@discordia/ui` | Componentes con variante web y `.native` (marca, íconos) | `react` |
+| `@discordia/core` | Lógica React compartida: sesión (`AuthProvider`, `useAuth`), validaciones de formularios, el chat (`chatStore`, `useRealtimeController`, `useChannelMessages`, textos de error) la voz (`useVoiceController`, la lista de la llamada y sus textos) la transferencia de propiedad (`ownership/`: los hooks del owner y del destinatario, el clasificador de errores y sus textos) y los roles (`roles/`: la jerarquía, eliminar y reordenar roles, el color de cada rol, sus clasificadores de errores y textos) | `@discordia/api`, `react` |
+| `@discordia/ui` | Componentes con variante web y `.native` (marca, íconos: ojo, salir, y el escudo y el candado de los roles) | `react` |
 
 Cada package expone solo lo de su `src/index.ts` y tiene su propio typecheck (`npm run build`
 dentro del package), con `strict` y **sin los tipos del DOM** en `api` y `core`: como también corren

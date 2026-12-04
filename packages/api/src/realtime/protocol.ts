@@ -1,6 +1,6 @@
-import type { ReactionDto } from '../messages/types';
+import type { MentionsDto, MessageAttachment, ReactionDto } from '../messages/types';
+import type { NotificationSetting } from '../notificationSettings/types';
 import type { VoiceRosterParticipant } from '../voice/types';
-import type { MessageAttachment } from '../messages/types';
 import type { PresenceStatus } from '../presence/types';
 
 export interface MessageSendFrame {
@@ -16,6 +16,8 @@ export interface MessageAckFrame {
     clientMessageId: string;
     messageId: string;
     createdAt: string;
+    /** What the server resolved, so the author's own copy is highlighted like everyone else's (SCRUM-47). */
+    mentions: MentionsDto;
 }
 
 export interface MessageCreatedFrame {
@@ -27,6 +29,8 @@ export interface MessageCreatedFrame {
     content: string;
     createdAt: string;
     clientMessageId: string;
+    /** SCRUM-47. The client fills in the empty value when an older `chat` leaves it out. */
+    mentions: MentionsDto;
     attachments?: MessageAttachment[];
 }
 
@@ -43,6 +47,26 @@ export interface MessageUpdatedFrame {
     authorId: string;
     content: string;
     editedAt: string;
+    /**
+     * Recomputed with the author's permissions at the time of the edit (SCRUM-47). An edit never
+     * notifies anyone: there is no `mention` frame for it, only the new list.
+     */
+    mentions: MentionsDto;
+}
+
+/**
+ * Someone mentioned the user in a new message (SCRUM-47): the live "highlighted notification". It
+ * comes after the `message.created`, carries no content, and an edit never produces one. With
+ * `@everyone` it reaches every member who can see the channel, the author included, so the client
+ * drops its own. A repeated frame must not count twice: the client counts distinct `messageId`s.
+ */
+export interface MentionFrame {
+    type: 'mention';
+    messageId: string;
+    channelId: string;
+    serverId: string;
+    authorId: string;
+    createdAt: string;
 }
 
 /**
@@ -153,11 +177,26 @@ export interface PresenceActivityFrame {
     idle: boolean;
 }
 
+/**
+ * One of the user's notification settings changed, in this or another session (SCRUM-77, SCRUM-78).
+ * Like `read-state.updated` it carries the data, because the settings are `chat`'s own. A `DELETE`
+ * arrives as a setting with `level: null` and `muted: false`, which is the default. The client
+ * applies it only if `updatedAt` is newer than the one it has for that scope, and then asks
+ * `GET /users/me/unread` again, which brings the resolved `notificationLevel` of each channel.
+ */
+export interface NotificationSettingsUpdatedFrame {
+    type: 'notification-settings.updated';
+    setting: NotificationSetting;
+}
+
 export type RealtimeErrorCode =
     | 'CHANNEL_NOT_FOUND'
     | 'FORBIDDEN'
+    | 'MUTED'
     | 'EMPTY_MESSAGE'
     | 'MESSAGE_TOO_LONG'
+    /** More than 20 users or 5 roles mentioned in one message (SCRUM-47). Nothing was saved. */
+    | 'TOO_MANY_MENTIONS'
     | 'INTERNAL_ERROR';
 
 export interface ErrorFrame {
@@ -176,8 +215,10 @@ export type ServerFrame =
     | MessageUpdatedFrame
     | MessageDeletedFrame
     | MessageReactionsFrame
+    | MentionFrame
     | InvalidateFrame
     | ReadStateUpdatedFrame
+    | NotificationSettingsUpdatedFrame
     | VoiceParticipantsUpdatedFrame
     | PresenceFrame
     | ErrorFrame;

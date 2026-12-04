@@ -80,7 +80,11 @@ const inCallAt = (channelId: string, serverId: string): Partial<VoiceContextValu
         muted: false,
         micPending: false,
         reconnecting: false,
-        participants: [{ userId: 'ana', isLocal: false, muted: false, joinedAt: 1, seenOrder: 0 }],
+        serverMuted: false,
+        serverMutedUntil: null,
+        cameraPending: false,
+        cameraProblem: null,
+        participants: [{ userId: 'ana', isLocal: false, muted: false, cameraOn: false, joinedAt: 1, seenOrder: 0 }],
     },
 });
 

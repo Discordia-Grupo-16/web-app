@@ -7,6 +7,7 @@ import { RealtimeOutlet } from './RealtimeOutlet';
 vi.mock('@discordia/core', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@discordia/core')>()),
     UnreadProvider: ({ children }: { children: ReactNode }) => children,
+    NotificationSettingsProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/features/chat', () => ({ RealtimeProvider: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/features/voice', () => ({ VoiceProvider: ({ children }: { children: ReactNode }) => children }));

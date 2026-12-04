@@ -81,7 +81,7 @@ describe('useRealtimeController', () => {
         expect(fake.client.sendMessage).toHaveBeenCalledWith({ channelId: CHANNEL, content: 'hola', clientMessageId: 'msg-1' });
         expect(result.current.value.state.pending['msg-1']?.status).toBe('sending');
 
-        fake.emit('ack', { type: 'message.ack', clientMessageId: 'msg-1', messageId: 'm1', createdAt: '2026-10-01T00:00:00Z' });
+        fake.emit('ack', { type: 'message.ack', clientMessageId: 'msg-1', messageId: 'm1', createdAt: '2026-10-01T00:00:00Z', mentions: { userIds: [], roleIds: [], everyone: false } });
         expect(result.current.value.state.pending['msg-1']?.status).toBe('acked');
     });
 
@@ -139,6 +139,61 @@ describe('useRealtimeController', () => {
 
         act(() => result.current.value.clearRejected());
         expect(result.current.value.lastRejected).toBeNull();
+    });
+
+    it('hands a message with too many mentions back to the composer: the user fixes it by editing (SCRUM-47)', () => {
+        const { result } = render();
+        act(() => result.current.value.send(CHANNEL, 'muchas menciones'));
+
+        fake.emit('errorFrame', {
+            type: 'error',
+            error: { code: 'TOO_MANY_MENTIONS', message: 'too many', correlationId: 'c1' },
+        });
+
+        expect(result.current.value.lastRejected).toEqual({
+            channelId: CHANNEL,
+            content: 'muchas menciones',
+            code: 'TOO_MANY_MENTIONS',
+            message: 'Un mensaje puede mencionar como máximo a 20 personas y 5 roles.',
+        });
+        expect(result.current.value.state.pending['msg-1']).toBeUndefined();
+    });
+
+    it('onMention subscribes to the mention notices of the socket, and unsubscribes', () => {
+        const { result } = render();
+        const handler = vi.fn();
+        const frame = {
+            type: 'mention' as const, messageId: 'm1', channelId: CHANNEL, serverId: 's1', authorId: 'u2',
+            createdAt: '2026-11-28T12:00:00Z',
+        };
+
+        const off = result.current.value.onMention(handler);
+        fake.emit('mention', frame);
+        off();
+        fake.emit('mention', frame);
+
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(handler).toHaveBeenCalledWith(frame);
+    });
+
+    it('onNotificationSettingsUpdated subscribes to the settings frames of the socket, and unsubscribes', () => {
+        const { result } = render();
+        const handler = vi.fn();
+        const frame = {
+            type: 'notification-settings.updated' as const,
+            setting: {
+                scopeType: 'server' as const, scopeId: 's1', serverId: 's1', level: 'all' as const, muted: false,
+                updatedAt: '2026-11-29T12:00:00Z',
+            },
+        };
+
+        const off = result.current.value.onNotificationSettingsUpdated(handler);
+        fake.emit('notificationSettingsUpdated', frame);
+        off();
+        fake.emit('notificationSettingsUpdated', frame);
+
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(handler).toHaveBeenCalledWith(frame);
     });
 
     it('marks a server error on the oldest message waiting for an answer', () => {
@@ -490,18 +545,30 @@ describe('useRealtimeController', () => {
         const history = (messages: unknown[]) =>
             vi.fn().mockResolvedValue({ data: { data: messages, hasMore: false } });
 
-        it('applies a message.updated frame to the message in the list', async () => {
+        it('applies a message.updated frame to the message in the list, with its mentions', async () => {
             const { result } = render({ api: { get: history([stored()]) } });
             await loadChannel(result);
+            const mentions = { userIds: ['u2'], roleIds: [], everyone: false };
 
             fake.emit('messageUpdated', {
                 type: 'message.updated', messageId: 'm1', channelId: CHANNEL, serverId: 's1', authorId: 'u1',
-                content: 'corregido', editedAt: '2026-11-09T15:30:00Z',
+                content: 'corregido', editedAt: '2026-11-09T15:30:00Z', mentions,
             });
 
             expect(result.current.value.state.byChannel[CHANNEL]?.[0]).toMatchObject({
-                content: 'corregido', editedAt: '2026-11-09T15:30:00Z',
+                content: 'corregido', editedAt: '2026-11-09T15:30:00Z', mentions,
             });
+        });
+
+        it('editMessage applies the mentions the server answered, not only the content', async () => {
+            const mentions = { userIds: ['u2'], roleIds: [], everyone: false };
+            const editMessage = vi.fn().mockResolvedValue(stored({ content: 'hola', editedAt: '2026-11-09T15:30:00Z', mentions }));
+            const { result } = render({ api: { get: history([stored()]) }, messagesService: { editMessage, deleteMessage: vi.fn(), addReaction: vi.fn(), removeReaction: vi.fn() } });
+            await loadChannel(result);
+
+            await act(async () => { await result.current.value.editMessage(CHANNEL, 'm1', 'hola'); });
+
+            expect(result.current.value.state.byChannel[CHANNEL]?.[0]?.mentions).toEqual(mentions);
         });
 
         it('editMessage calls the service and shows the saved content without waiting for the frame', async () => {
@@ -526,7 +593,7 @@ describe('useRealtimeController', () => {
 
             fake.emit('messageUpdated', {
                 type: 'message.updated', messageId: 'm1', channelId: CHANNEL, serverId: 's1', authorId: 'u1',
-                content: 'corregido', editedAt: '2026-11-09T15:30:00Z',
+                content: 'corregido', editedAt: '2026-11-09T15:30:00Z', mentions: { userIds: [], roleIds: [], everyone: false },
             });
 
             expect(result.current.value.state).toBe(afterResponse);

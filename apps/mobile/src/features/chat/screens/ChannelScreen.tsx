@@ -1,15 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View, ActivityIndicator, Alert, Pressable, Text } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { ADD_REACTIONS, NONE, MANAGE_MESSAGES, SEND_MESSAGES, hasPermission, useMarkChannelRead } from '@discordia/core';
+import {
+  ADD_REACTIONS,
+  MANAGE_MESSAGES,
+  MENTION_EVERYONE,
+  NONE,
+  SEND_MESSAGES,
+  hasPermission,
+  useMarkChannelRead,
+  useMuteStatus,
+} from '@discordia/core';
 import { serversService } from '@/shared/api';
 import { isGoneError } from '@discordia/api';
+import type { Role, ServerMember } from '@discordia/api';
 import { ChatScreen } from '../components/ChatScreen';
 import { SearchScreen } from '../components/SearchScreen';
 import { useLiveRefresh } from '@/shared/hooks/useLiveRefresh';
 import { useScreenVisible } from '@/shared/hooks/useScreenVisible';
 
-export function ChannelScreen() {
+interface ChannelScreenProps {
+  /** Who can be mentioned and what each mark is called (SCRUM-47). Loaded by the route. */
+  members?: ServerMember[];
+  roles?: Role[];
+  /**
+   * Drawn in the header before the search button. The header has a single `headerRight`, so whatever
+   * the route adds there (the notification bell, SCRUM-78) has to come through here: set on its own,
+   * one would replace the other.
+   */
+  headerAccessory?: ReactNode;
+}
+
+export function ChannelScreen({ members, roles, headerAccessory }: ChannelScreenProps = {}) {
   const { serverId, channelId, name } = useLocalSearchParams<{ serverId: string; channelId: string; name?: string }>();
   const navigation = useNavigation();
   const router = useRouter();
@@ -17,6 +39,10 @@ export function ChannelScreen() {
   // null while unknown. The chat is not drawn until it is: a composer that appears usable and
   // then blocks itself looks broken, and the web does not do that either.
   const [permissions, setPermissions] = useState<number | null>(null);
+  // A moderator's mute (SCRUM-71), from the same getServer as the permissions. Nothing arrives
+  // when it ends, so the hook turns it off by itself.
+  const [myMutedUntil, setMyMutedUntil] = useState<string | null>(null);
+  const mute = useMuteStatus(myMutedUntil);
   const [searchOpen, setSearchOpen] = useState(false);
   const goneRef = useRef(false);
 
@@ -25,17 +51,20 @@ export function ChannelScreen() {
       navigation.setOptions({
         title: `#${channelName}`,
         headerRight: () => (
-          <Pressable
-            onPress={() => setSearchOpen(o => !o)}
-            style={{ marginRight: 8, padding: 4 }}
-            accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar mensajes'}
-          >
-            <Text style={{ color: '#b9bbbe', fontSize: 18 }}>{searchOpen ? '✕' : '🔍'}</Text>
-          </Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {headerAccessory}
+            <Pressable
+              onPress={() => setSearchOpen(o => !o)}
+              style={{ marginRight: 8, padding: 4 }}
+              accessibilityLabel={searchOpen ? 'Cerrar búsqueda' : 'Buscar mensajes'}
+            >
+              <Text style={{ color: '#b9bbbe', fontSize: 18 }}>{searchOpen ? '✕' : '🔍'}</Text>
+            </Pressable>
+          </View>
         ),
       });
     }
-  }, [channelName, navigation, searchOpen]);
+  }, [channelName, navigation, searchOpen, headerAccessory]);
 
   // The server is fetched even when the name came in the params, because `my_permissions` comes
   // with it and decides whether the composer is usable.
@@ -48,6 +77,7 @@ export function ChannelScreen() {
         if (!channel) throw new Error('channel not found');
         setChannelName(channel.name);
         setPermissions(server.my_permissions ?? NONE);
+        setMyMutedUntil(server.my_muted_until ?? null);
       })
       .catch(() => {
         if (cancelled) return;
@@ -77,6 +107,7 @@ export function ChannelScreen() {
           return;
         }
         setPermissions(server.my_permissions ?? NONE);
+        setMyMutedUntil(server.my_muted_until ?? null);
       })
       .catch((err) => {
         if (isGoneError(err)) leave('Este servidor fue eliminado o ya no sos miembro.', true);
@@ -125,9 +156,13 @@ export function ChannelScreen() {
     <ChatScreen
       channelId={channelId}
       channelName={channelName}
-      canSendMessages={hasPermission(permissions, SEND_MESSAGES)}
+      canSendMessages={hasPermission(permissions, SEND_MESSAGES) && !mute.muted}
+      mutedUntil={mute.until}
       canManageMessages={hasPermission(permissions, MANAGE_MESSAGES)}
       canAddReactions={hasPermission(permissions, ADD_REACTIONS)}
+      canMentionEveryone={hasPermission(permissions, MENTION_EVERYONE)}
+      members={members}
+      roles={roles}
     />
   );
 }
