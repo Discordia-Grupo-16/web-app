@@ -1,6 +1,7 @@
 import {
     createApiClient,
     createAuthService,
+    createBannedWordsService,
     createCategoriesService,
     createChannelsService,
     createInvitationsService,
@@ -12,6 +13,8 @@ import {
     createReportsService,
     createAuditLogService,
     createOwnershipService,
+    createPublicIncidentService,
+    createPresenceService,
     createRolesService,
     createServersService,
     createUserService,
@@ -38,8 +41,10 @@ export const channelsService = createChannelsService(api);
 export const categoriesService = createCategoriesService(api);
 export const rolesService = createRolesService(api);
 export const membersService = createMembersService(api);
+export const bannedWordsService = createBannedWordsService(api);
 export const invitationsService = createInvitationsService(api);
 export const voiceService = createVoiceService(api);
+export const presenceService = createPresenceService(api);
 export const readStatesService = createReadStatesService(api);
 export const notificationSettingsService = createNotificationSettingsService(api);
 export const messagesService = createMessagesService(api);
@@ -53,6 +58,7 @@ export const reportSource: ReportSource = {
     ...reportsService,
     createReport: (serverId, request) => reportsService.createReport(serverId, request).then(() => undefined),
 };
+export const publicIncidentService = createPublicIncidentService(api);
 
 // What the audit log hook of core needs: the page endpoint of community.
 export const auditLogSource: AuditLogSource = auditLogService;

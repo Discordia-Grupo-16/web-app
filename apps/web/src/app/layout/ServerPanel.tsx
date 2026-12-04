@@ -25,13 +25,15 @@ import {
     UNAVAILABLE_USER_NAME,
     useVoice,
     useServerVoiceRoster,
+    usePresence,
     useVoiceCallParticipants,
     useVoiceRosterViews,
     type RoleDeletionActor,
     type VoiceParticipant,
 } from '@discordia/core';
-import { voiceService } from '@/shared/api';
+import { presenceService, oiceService } from '@/shared/api';
 import { AuditLogNavLink } from '@/features/auditLog';
+import { BannedWordsModal } from '@/features/servers/BannedWordsModal';
 import { ChannelList } from '@/features/channels';
 import { BansSection, MembersSection, useBans, useMembers } from '@/features/members';
 import { InviteButton } from '@/features/invitations';
@@ -119,6 +121,7 @@ export const ServerPanel = () => {
     } = useCurrentServer();
     const navigate = useNavigate();
     const [showSettings, setShowSettings] = useState(false);
+    const [showBannedWords, setShowBannedWords] = useState(false);
     const {
         roles,
         loading: loadingRoles,
@@ -150,6 +153,8 @@ export const ServerPanel = () => {
         voiceService.getServerVoiceParticipants,
     );
     const rosterViews = useVoiceRosterViews(roster);
+    // Any member may see it, like the member list: it does not ask for VIEW_CHANNEL (SCRUM-27).
+    const presence = usePresence(serverId, presenceService.getServerPresence);
     // The channel of the call shows LiveKit's list: it is instant and has the mute and who is speaking
     // (W14 and S7). The rest show the roster of `chat`, which does not know who is speaking, only when
     // someone is in it. Another server does not list the call's channel.
@@ -180,6 +185,7 @@ export const ServerPanel = () => {
     // members load, so it does not flash.
     const offerLeave = !isOwner || (!loadingMembers && members.length > 1);
     const canManageServer = hasPermission(permissions, MANAGE_SERVER);
+    const canModerateMembers = hasPermission(permissions, MODERATE_MEMBERS);
     // "Generar invitación": invita quien tiene CREATE_INVITE. El owner lo tiene siempre.
     const canInvite = hasPermission(permissions, CREATE_INVITE);
 
@@ -270,6 +276,17 @@ export const ServerPanel = () => {
                         {/* Any member chooses how the server notifies them (SCRUM-77, SCRUM-78). */}
                         {server && <ServerNotificationButton serverId={serverId} serverName={server.name} />}
                         {canInvite && <InviteButton serverId={serverId} />}
+                        {canModerateMembers && (
+                            <button
+                                onClick={() => setShowBannedWords(true)}
+                                title="Palabras baneadas"
+                                aria-label="Administrar palabras baneadas"
+                                className="transition-colors"
+                                style={{ color: '#99aab5', cursor: 'pointer' }}
+                            >
+                                🚫
+                            </button>
+                        )}
                         {canManageServer && (
                             <button
                                 onClick={() => setShowSettings(true)}
@@ -288,6 +305,13 @@ export const ServerPanel = () => {
                     server={server}
                     onClose={() => setShowSettings(false)}
                     onUpdated={updated => { updateServer(updated); setShowSettings(false); }}
+                />
+            )}
+            {showBannedWords && canModerateMembers && serverId && (
+                <BannedWordsModal
+                    key={serverId}
+                    serverId={serverId}
+                    onClose={() => setShowBannedWords(false)}
                 />
             )}
 
@@ -346,6 +370,7 @@ export const ServerPanel = () => {
                             <MembersSection
                                 serverId={serverId}
                                 members={members}
+                                presence={presence}
                                 roles={roles}
                                 ownerId={server?.owner_id}
                                 canManage={hasPermission(permissions, MANAGE_ROLES)}

@@ -1,15 +1,30 @@
 import { ActivityIndicator, Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { UNAVAILABLE_USER_NAME, useAuth, usePublicProfile } from '@discordia/core';
+import { PRESENCE_LABELS, UNAVAILABLE_USER_NAME, useAuth, usePresence, usePublicProfile } from '@discordia/core';
+import type { PresenceStatus } from '@discordia/api';
+import { presenceService } from '@/shared/api';
+import { PresenceDot } from '@/shared/ui/PresenceDot';
 import { useCommonServers } from '../useCommonServers';
 
-const Avatar = ({ name, avatarUrl }: { name: string; avatarUrl: string | null }) => (
-  <View className="w-[88px] h-[88px] rounded-full bg-[#7289da] items-center justify-center overflow-hidden">
-    {avatarUrl ? (
-      <Image source={{ uri: avatarUrl }} accessibilityLabel={name} className="w-full h-full" />
-    ) : (
-      <Text className="text-white text-3xl font-bold">{(name.trim()[0] ?? '?').toUpperCase()}</Text>
-    )}
+const Avatar = ({
+  name,
+  avatarUrl,
+  status = null,
+}: {
+  name: string;
+  avatarUrl: string | null;
+  /** Null while it is not known: no dot, rather than a "disconnected" that may be false. */
+  status?: PresenceStatus | null;
+}) => (
+  <View>
+    <View className="w-[88px] h-[88px] rounded-full bg-[#7289da] items-center justify-center overflow-hidden">
+      {avatarUrl ? (
+        <Image source={{ uri: avatarUrl }} accessibilityLabel={name} className="w-full h-full" />
+      ) : (
+        <Text className="text-white text-3xl font-bold">{(name.trim()[0] ?? '?').toUpperCase()}</Text>
+      )}
+    </View>
+    {status && <PresenceDot status={status} ring="#18191c" size="lg" />}
   </View>
 );
 
@@ -57,13 +72,18 @@ const CommonServers = ({ userId }: { userId: string }) => {
   );
 };
 
-// Public profile of another user: only public data (name, photo, bio) and the servers in common.
-// The activity status is not shown: it depends on the optional presence story (#37).
+// Public profile of another user: only public data (name, photo, bio), the activity status and the
+// servers in common.
 export function PublicProfileScreen() {
-  const { userId } = useLocalSearchParams<{ userId: string }>();
+  const { userId, serverId } = useLocalSearchParams<{ userId: string; serverId?: string }>();
   const { user } = useAuth();
   const { state, retry } = usePublicProfile(userId);
   const isOwnProfile = user?.id === userId;
+  // A profile opened from a server's member list brings that server, and its snapshot is where the
+  // status comes from (SCRUM-27). Without it, or while it is not known, nothing is shown rather than
+  // a "disconnected" that may be false.
+  const statuses = usePresence(serverId, presenceService.getServerPresence);
+  const status = statuses ? (statuses.get(userId) ?? 'offline') : null;
 
   return (
     <ScrollView className="flex-1 bg-[#23272a]">
@@ -95,8 +115,9 @@ export function PublicProfileScreen() {
         {state.status === 'ready' && state.profile && (
           <View>
             <View className="items-center mb-4">
-              <Avatar name={state.profile.name} avatarUrl={state.profile.avatarUrl} />
+              <Avatar name={state.profile.name} avatarUrl={state.profile.avatarUrl} status={status} />
               <Text className="text-white text-xl font-bold mt-3 text-center">{state.profile.name}</Text>
+              {status && <Text className="text-sm text-[#99aab5] mt-1">{PRESENCE_LABELS[status]}</Text>}
             </View>
             {state.profile.bio && (
               <View className="mb-4">

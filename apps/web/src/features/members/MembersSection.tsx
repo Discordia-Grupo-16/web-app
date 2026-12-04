@@ -8,10 +8,12 @@ import {
     useAuth,
     useMuteStatus,
     usePublicProfiles,
+    type PresenceMap,
     type HierarchyActor,
 } from '@discordia/core';
 import type { Role, ServerMember } from '@discordia/api';
 import { useProfileViewer } from '@/shared/profile/ProfileViewerContext';
+import { MemberAvatar } from './MemberAvatar';
 import { BanMemberDialog } from './BanMemberDialog';
 import { KickMemberDialog } from './KickMemberDialog';
 import { MemberRolesModal } from './MemberRolesModal';
@@ -20,6 +22,8 @@ import { MuteMemberDialog } from './MuteMemberDialog';
 interface MembersSectionProps {
     serverId: string;
     members: ServerMember[];
+    /** Status of who is not offline (SCRUM-27). Null or absent: not known yet, no dot is drawn. */
+    presence?: PresenceMap | null;
     roles: Role[];
     ownerId: string | undefined;
     canManage: boolean;
@@ -80,6 +84,7 @@ const MuteButton = ({
 export const MembersSection = ({
     serverId,
     members,
+    presence,
     roles,
     ownerId,
     canManage,
@@ -104,7 +109,8 @@ export const MembersSection = ({
     // `community` only returns ids: the names are `identity`'s, resolved in one request.
     const profiles = usePublicProfiles(members.map(member => member.user_id));
 
-    const nameOf = (userId: string) => authorView(userId, user, profiles.get(userId)).name;
+    const viewOf = (userId: string) => authorView(userId, user, profiles.get(userId));
+    const nameOf = (userId: string) => viewOf(userId).name;
 
     const member = members.find(m => m.user_id === editing);
     const mutingMember = members.find(m => m.user_id === muting);
@@ -155,6 +161,11 @@ export const MembersSection = ({
                         >
                             {/* First line: the name gives way (ellipsis) before the role does. */}
                             <span className="flex items-center gap-2 min-w-0">
+                                <MemberAvatar
+                                    name={nameOf(user_id)}
+                                    avatarUrl={viewOf(user_id).avatarUrl}
+                                    status={presence ? (presence.get(user_id) ?? 'offline') : null}
+                                />
                                 {isOwner && (
                                     <span title={PERMISSION_COPY.ownerMark} style={{ display: 'flex', flexShrink: 0 }}>
                                         <Crown size={13} style={{ color: '#faa61a' }} />
