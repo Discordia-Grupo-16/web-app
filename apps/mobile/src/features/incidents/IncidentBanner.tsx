@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, Text, TouchableOpacity, View } from 'react-native';
 import { isCancel } from 'axios';
 import type { Incident, IncidentType } from '@discordia/api';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { publicIncidentService } from '@/shared/api';
 import { useAppActiveRefresh } from '@/shared/hooks/useAppActiveRefresh';
 import { BACKUP_POLL_INTERVAL_MS, useServerEvents } from '@discordia/core';
@@ -14,6 +15,7 @@ const INCIDENT_STYLES: Record<IncidentType, { background: string; label: string 
 };
 
 export function IncidentBanner() {
+  const { top } = useSafeAreaInsets();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
@@ -33,7 +35,7 @@ export function IncidentBanner() {
   if (visibleIncidents.length === 0 && !selectedIncident) return null;
 
   return (
-    <View>
+    <View style={{ paddingTop: top }}>
       {visibleIncidents.map((incident) => (
         <View key={incident.id} accessibilityRole="summary" className="flex-row items-center gap-2 px-4 py-2" style={{ backgroundColor: INCIDENT_STYLES[incident.type].background }}>
           <Text className="flex-1 text-white text-sm font-bold">{incident.title}</Text>
