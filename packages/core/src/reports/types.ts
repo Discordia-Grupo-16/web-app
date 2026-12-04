@@ -1,4 +1,4 @@
-import type { CreateReportRequest, ReportGroupPage, ReportSnapshot, ReportTargetType } from '@discordia/api';
+import type { CreateReportRequest, MessageAttachment, ReportGroupPage, ReportSnapshot, ReportTargetType } from '@discordia/api';
 
 /** The endpoints the hooks use. Each app binds it in `shared/api`, like `ownershipSource`. */
 export interface ReportSource {
@@ -20,6 +20,8 @@ export type ReportTarget =
           messageId: string;
           authorId: string;
           content: string;
+          /** Shown in the form too: a message can be only an attachment. */
+          attachments?: MessageAttachment[];
           createdAt: string;
           editedAt: string | null;
       }
@@ -65,6 +67,8 @@ export interface ReportEntryView {
 
 export interface ReportVersionView {
     content: string;
+    /** The message's attachments as chat copied them: a message can be only an attachment. */
+    attachments: MessageAttachment[];
     /** null: the original, never edited when captured. */
     editedAt: string | null;
     /** Not null when the message was already deleted when captured. */

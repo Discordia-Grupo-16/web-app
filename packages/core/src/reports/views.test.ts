@@ -20,6 +20,7 @@ const captured = (reportId: string, content: string, editedAt: string | null, de
     status: 'captured',
     authorId: 'author',
     content,
+    attachments: [],
     createdAt: '2026-12-01T10:00:00Z',
     editedAt,
     deletedAt,
@@ -32,6 +33,7 @@ const invalid = (reportId: string): ReportSnapshot => ({
     status: 'invalid',
     authorId: null,
     content: null,
+    attachments: [],
     createdAt: null,
     editedAt: null,
     deletedAt: null,
@@ -63,6 +65,27 @@ describe('toReportGroupViews', () => {
         ]);
         expect(view.notFound).toEqual([]);
         expect(view.uncaptured).toEqual([]);
+    });
+
+    it('a version carries the attachments of the message, which can be only an attachment', () => {
+        const pdf = { url: 'https://res.cloudinary.com/demo/raw/upload/reglas.pdf', filename: 'reglas.pdf', contentType: 'application/pdf' };
+        const group = messageGroup([entry('r1', '2026-12-01T12:01:00Z')]);
+        const snapshot = { ...captured('r1', '', null), attachments: [pdf] };
+
+        const [view] = toReportGroupViews(page([group]), [snapshot]);
+
+        expect(view.type === 'message' && view.versions).toEqual([
+            { content: '', attachments: [pdf], editedAt: null, deletedAt: null, reports: [expect.objectContaining({ reportId: 'r1' })] },
+        ]);
+    });
+
+    it('a copy without attachments, from before they were copied, has none', () => {
+        const group = messageGroup([entry('r1', '2026-12-01T12:01:00Z')]);
+        const { attachments: _, ...older } = captured('r1', 'hola', null);
+
+        const [view] = toReportGroupViews(page([group]), [older as ReportSnapshot]);
+
+        expect(view.type === 'message' && view.versions[0].attachments).toEqual([]);
     });
 
     it('invalid snapshot goes to notFound', () => {
@@ -99,6 +122,7 @@ describe('toReportGroupViews', () => {
         expect(view.versions).toEqual([
             {
                 content: 'lo que borró',
+                attachments: [],
                 editedAt: null,
                 deletedAt: '2026-12-01T11:00:00Z',
                 reports: [{ reportId: 'r1', reporterId: 'reporter-r1', reason: 'motivo r1', createdAt: '2026-12-01T12:01:00Z' }],

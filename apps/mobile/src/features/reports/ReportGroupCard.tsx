@@ -1,5 +1,6 @@
 import { Text, TouchableOpacity, View } from 'react-native';
 import { REPORT_TEXTS, mentionsAsText, type MentionNames, type ReportEntryView, type ReportGroupView } from '@discordia/core';
+import { ReportAttachments } from './ReportAttachments';
 
 interface Props {
   group: ReportGroupView;
@@ -59,7 +60,10 @@ export function ReportGroupCard({ group, nameOf, mentionNames, channelName, revi
             key={version.editedAt ?? 'original'}
             label={`${index === 0 ? REPORT_TEXTS.originalVersion : REPORT_TEXTS.editedVersion} · ${REPORT_TEXTS.count(version.reports.length)}`}
           >
-            <Text className="text-[#dcddde] text-sm">{mentionsAsText(version.content, mentionNames)}</Text>
+            {version.content !== '' && (
+              <Text className="text-[#dcddde] text-sm">{mentionsAsText(version.content, mentionNames)}</Text>
+            )}
+            <ReportAttachments attachments={version.attachments} />
             {version.deletedAt && <Text className="text-[#8e9297] text-xs mt-1">{REPORT_TEXTS.deletedVersion}</Text>}
           </Block>
         ))}

@@ -29,6 +29,8 @@ const toMessageView = (group: ReportGroup, byReport: Map<string, ReportSnapshot>
         authorId ??= snapshot.authorId;
         const version = versions.get(snapshot.editedAt) ?? {
             content: snapshot.content ?? '',
+            // A copy from before attachments were copied has none.
+            attachments: snapshot.attachments ?? [],
             editedAt: snapshot.editedAt,
             deletedAt: null,
             reports: [],

@@ -37,8 +37,8 @@ const messageGroup: ReportGroupView = {
     count: 3,
     lastReportedAt: '2026-12-01T12:00:00Z',
     versions: [
-        { content: 'Ese libro es para idiotas, igual que los que lo leen.', editedAt: null, deletedAt: null, reports: [entry('r1', 'juli', 'Insulta a todos')] },
-        { content: 'Ese libro es para idiotas.', editedAt: '2026-12-01T11:00:00Z', deletedAt: null, reports: [entry('r2', 'nico', 'Lo editó')] },
+        { content: 'Ese libro es para idiotas, igual que los que lo leen.', attachments: [], editedAt: null, deletedAt: null, reports: [entry('r1', 'juli', 'Insulta a todos')] },
+        { content: 'Ese libro es para idiotas.', attachments: [], editedAt: '2026-12-01T11:00:00Z', deletedAt: null, reports: [entry('r2', 'nico', 'Lo editó')] },
     ],
     notFound: [],
     uncaptured: [entry('r3', 'juli', 'Todavía sin copia')],
@@ -102,13 +102,27 @@ describe('ReportsPage', () => {
     it('shows the mentions of the reported message by name, never as the raw mark', () => {
         const withMentions: ReportGroupView = {
             ...messageGroup,
-            versions: [{ content: '<@11111111-1111-4111-8111-111111111111> holaaa <@&33333333-3333-4333-8333-333333333333>', editedAt: null, deletedAt: null, reports: [entry('r1', 'juli', 'Spam')] }],
+            versions: [{ content: '<@11111111-1111-4111-8111-111111111111> holaaa <@&33333333-3333-4333-8333-333333333333>', attachments: [], editedAt: null, deletedAt: null, reports: [entry('r1', 'juli', 'Spam')] }],
             uncaptured: [],
         };
         renderPage(reports({ groups: [withMentions] }));
 
         expect(screen.getByText('@Ana holaaa @Moderador')).toBeInTheDocument();
         expect(screen.queryByText(/<@/)).not.toBeInTheDocument();
+    });
+
+    it('shows the attachments of a message that is only an attachment', () => {
+        const pdf = { url: 'https://res.cloudinary.com/demo/raw/upload/reglas.pdf', filename: 'reglas.pdf', contentType: 'application/pdf' };
+        const foto = { url: 'https://res.cloudinary.com/demo/image/upload/foto.png', filename: 'foto.png', contentType: 'image/png' };
+        const onlyFiles: ReportGroupView = {
+            ...messageGroup,
+            versions: [{ content: '', attachments: [pdf, foto], editedAt: null, deletedAt: null, reports: [entry('r1', 'juli', 'Spam')] }],
+            uncaptured: [],
+        };
+        renderPage(reports({ groups: [onlyFiles] }));
+
+        expect(screen.getByRole('link', { name: /reglas\.pdf/ })).toHaveAttribute('href', pdf.url);
+        expect(screen.getByRole('img', { name: 'foto.png' })).toHaveAttribute('src', foto.url);
     });
 
     it('an invalid copy reads "Mensaje no encontrado"', () => {

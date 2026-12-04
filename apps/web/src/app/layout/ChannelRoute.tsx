@@ -48,6 +48,7 @@ const MessageReportDialog = ({ message, serverName, roles, onClose, onAccessLost
                 messageId: message.messageId,
                 authorId: message.authorId,
                 content: message.content,
+                attachments: message.attachments,
                 createdAt: message.createdAt,
                 editedAt: message.editedAt ?? null,
             }}

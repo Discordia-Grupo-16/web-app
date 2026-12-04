@@ -83,6 +83,13 @@ describe('ReportSheet', () => {
     expect(screen.queryByText(/<@/)).toBeNull();
   });
 
+  it('shows the attachments of a message that is only an attachment', async () => {
+    const pdf = { url: 'https://res.cloudinary.com/demo/raw/upload/reglas.pdf', filename: 'reglas.pdf', contentType: 'application/pdf' };
+    await renderSheet(fakeSource(), { ...message, content: '', attachments: [pdf] });
+
+    expect(await screen.findByLabelText('reglas.pdf')).toBeOnTheScreen();
+  });
+
   it('a member report names the member', async () => {
     await renderSheet(fakeSource(), { type: 'user', serverId: 'srv', userId: 'u1' });
 
