@@ -32,7 +32,11 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('@/shared/api', () => ({ voiceService: { getServerVoiceParticipants: jest.fn() }, ownershipSource: {} }));
+jest.mock('@/shared/api', () => ({
+  voiceService: { getServerVoiceParticipants: jest.fn() },
+  presenceService: { getServerPresence: () => Promise.resolve([]) },
+  ownershipSource: {},
+}));
 jest.mock('@/features/channels', () => ({
   // Each channel in a box of its own, with whatever the screen draws below it.
   ChannelSection: ({

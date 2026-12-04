@@ -20,6 +20,7 @@ import {
   rolesOfMember,
   useAuth,
   useOutgoingOwnershipTransfer,
+  usePresence,
   usePublicProfiles,
   useVoice,
   useServerVoiceRoster,
@@ -28,7 +29,7 @@ import {
   type RoleDeletionActor,
   type VoiceParticipant,
 } from '@discordia/core';
-import { voiceService } from '@/shared/api';
+import { presenceService, voiceService } from '@/shared/api';
 import { ChannelSection } from '@/features/channels';
 import { InvitationsSection } from '@/features/invitations';
 import { ServerNotificationButton } from '@/features/notifications';
@@ -95,6 +96,8 @@ export default function ServerScreen() {
     removeMember,
     reload: reloadMembers,
   } = useMembers(serverId);
+  // Any member may see it, like the member list: it does not ask for VIEW_CHANNEL (SCRUM-27).
+  const presence = usePresence(serverId, presenceService.getServerPresence);
 
   // Leaving is not a permission but a condition: the owner cannot leave their own server, they
   // transfer it or delete it first. That is why this is still an ownership check and not a bit.
@@ -248,6 +251,7 @@ const canManageServer = hasPermission(permissions, MANAGE_SERVER);
           <MembersSection
             serverId={server.id}
             members={members}
+            presence={presence}
             roles={roles}
             ownerId={server.owner_id}
             canManage={canManageRoles}

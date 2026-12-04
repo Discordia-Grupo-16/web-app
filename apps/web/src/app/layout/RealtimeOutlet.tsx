@@ -1,9 +1,17 @@
 import { Outlet } from 'react-router-dom';
-import { NotificationSettingsProvider, UnreadProvider } from '@discordia/core';
+import { NotificationSettingsProvider, UnreadProvider, useIdleDetector } from '@discordia/core';
 import { RealtimeProvider } from '@/features/chat';
 import { IncomingTransferBanner } from '@/features/ownership';
 import { VoiceProvider } from '@/features/voice';
 import { notificationSettingsService, readStatesService } from '@/shared/api';
+import { PRESENCE_IDLE_MINUTES } from '@/shared/config/env';
+
+// Reports inactivity (SCRUM-27) on every screen with a session. It needs the realtime context, so it
+// is a component under the provider.
+const IdleDetector = () => {
+    useIdleDetector(PRESENCE_IDLE_MINUTES);
+    return null;
+};
 
 // Mounted right under ProtectedRoute, not in AppLayout: /invite/:code and /admin leave AppLayout and
 // would drop the socket and the voice call. The unread state lives here for the same reason: it
@@ -12,6 +20,7 @@ import { notificationSettingsService, readStatesService } from '@/shared/api';
 // go inside the unread state: saving one asks it to load again (SCRUM-78).
 export const RealtimeOutlet = () => (
     <RealtimeProvider>
+        <IdleDetector />
         <UnreadProvider service={readStatesService} logger={console}>
             <NotificationSettingsProvider service={notificationSettingsService} logger={console}>
                 <VoiceProvider>

@@ -1,16 +1,64 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { SecurityModal } from '../components/SecurityModal';
-import { View, Text, Image, TouchableOpacity, ScrollView } from 'react-native';
+import { PresenceSelector } from '../components/PresenceSelector';
+import { View, Text, Image, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { useAuth } from '@discordia/core';
+import type { ManualPresence, User } from '@discordia/api';
+import { PRESENCE_LABELS, useAuth, useManualPresence } from '@discordia/core';
 import { LinearGradient } from 'expo-linear-gradient';
+import { presenceService } from '@/shared/api';
+import { readManualPresence, saveManualPresence } from '@/shared/session/manualPresence';
+import { PresenceDot } from '@/shared/ui/PresenceDot';
 
+// The manual status is what the phone remembered (`chat` has no endpoint to read it back), and it
+// is read from storage before the selector is drawn, so it starts on the right option.
 export function ProfileScreen() {
-    const { user, signOut } = useAuth();
+    const { user } = useAuth();
+    const userId = user?.id;
+    const [initial, setInitial] = useState<ManualPresence | undefined>(undefined);
+
+    useEffect(() => {
+        if (!userId) return;
+        let cancelled = false;
+        void readManualPresence(userId).then((saved) => {
+            if (!cancelled) setInitial(saved);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [userId]);
+
+    if (!user) return null;
+    if (initial === undefined) {
+        return (
+            <View className="flex-1 items-center justify-center bg-[#23272a]">
+                <ActivityIndicator color="#7289da" />
+            </View>
+        );
+    }
+    return <ProfileContent user={user} initial={initial} />;
+}
+
+function ProfileContent({ user, initial }: { user: User; initial: ManualPresence }) {
+    const { signOut } = useAuth();
     const router = useRouter();
     const [securityOpen, setSecurityOpen] = useState(false);
 
-    if (!user) return null;
+    const rememberPresence = useCallback(
+        (manual: ManualPresence) => {
+            void saveManualPresence(user.id, manual);
+        },
+        [user.id],
+    );
+    // There is no server open on this screen, so there is no status published by `chat` to correct
+    // it with: the own status shown here is what the user chose.
+    const presence = useManualPresence({
+        initial,
+        observed: null,
+        save: presenceService.setManual,
+        remember: rememberPresence,
+    });
+    const statusLabel = presence.manual === 'invisible' ? 'Invisible' : PRESENCE_LABELS[presence.status];
 
     return (
         <ScrollView className="flex-1 bg-[#23272a]">
@@ -31,24 +79,33 @@ export function ProfileScreen() {
                 />
 
 
-                <View className="self-center mt-10 w-[110px] h-[110px] rounded-full border-[6px] border-[#18191c] bg-[#7289da] items-center justify-center overflow-hidden z-20">
-                    {user.avatarUrl ? (
-                        <Image
-                            source={{ uri: user.avatarUrl }}
-                            className="w-full h-full object-cover"
-                        />
-                    ) : (
-                        <Text className="text-white text-3xl font-bold">
-                            {user.name ? user.name[0].toUpperCase() : '?'}
-                        </Text>
-                    )}
+                <View className="self-center mt-10 z-20">
+                    <View className="w-[110px] h-[110px] rounded-full border-[6px] border-[#18191c] bg-[#7289da] items-center justify-center overflow-hidden">
+                        {user.avatarUrl ? (
+                            <Image
+                                source={{ uri: user.avatarUrl }}
+                                className="w-full h-full object-cover"
+                            />
+                        ) : (
+                            <Text className="text-white text-3xl font-bold">
+                                {user.name ? user.name[0].toUpperCase() : '?'}
+                            </Text>
+                        )}
+                    </View>
+                    <PresenceDot status={presence.status} ring="#18191c" size="lg" />
                 </View>
 
                 <View className="px-4 pt-14 pb-4">
 
-                    <Text className="text-white text-xl font-bold mb-4">
+                    <Text className="text-white text-xl font-bold">
                         {user.name}
                     </Text>
+                    <Text className="text-[#b9bbbe] text-xs mb-4">{statusLabel}</Text>
+
+                    <View className="h-[1px] bg-white/10 mb-3" />
+                    <View className="mb-4">
+                        <PresenceSelector presence={presence} />
+                    </View>
 
                     {user.bio && (
                         <View className="mb-4">
